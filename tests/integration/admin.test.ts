@@ -1,7 +1,10 @@
 /** Admin-Funktionen: Authentifizierung, Sortiment, Bestand, Bestellstatus. */
 import type { Express } from 'express';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pool } from '../../src/db/pool.js';
 import { LOGIN_IP_FACTOR } from '../../src/routes/admin.js';
 import {
@@ -276,5 +279,57 @@ describe('Bestellungen verwalten', () => {
       ids.margherita,
     ]);
     expect(after.rows[0]?.stock).toBe(10);
+  });
+});
+
+describe('Log-Ansicht', () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pizza-admin-logs-'));
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('ohne Session 401, keine Logdaten', async () => {
+    const res = await request(app).get('/api/admin/logs');
+    expect(res.status).toBe(401);
+    expect(res.body.categories).toBeUndefined();
+  });
+
+  it('liefert die Logdatei nach Kategorien getrennt', async () => {
+    const file = join(dir, 'app.log');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- Testdatei im eigenen Temp-Verzeichnis
+    await writeFile(
+      file,
+      [
+        JSON.stringify({ event: 'health.heartbeat', level: 'info', status: 'healthy' }),
+        JSON.stringify({ event: 'admin.login.failed', level: 'warn', username: 'eve' }),
+        JSON.stringify({ event: 'app.crash', level: 'fatal', levelValue: 60 }),
+        JSON.stringify({ event: 'order.created', level: 'info' }),
+      ].join('\n'),
+    );
+    const logApp = await appWithDb(pool, { LOG_FILE: file });
+    const loginRes = await request(logApp)
+      .post('/api/admin/login')
+      .send({ username: 'admin', password: ADMIN_PASSWORD });
+    const cookie = (loginRes.headers['set-cookie'] as unknown as string[])[0]?.split(';')[0] ?? '';
+
+    const res = await request(logApp).get('/api/admin/logs?limit=5').set('Cookie', cookie);
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.body.available).toBe(true);
+    expect(res.body.counts).toEqual({ status: 1, security: 1, error: 1, request: 1 });
+    expect(res.body.categories.security[0].event).toBe('admin.login.failed');
+  });
+
+  it('weist unbekannte oder zu große Parameter ab', async () => {
+    const cookie = await login();
+    const tooBig = await request(app).get('/api/admin/logs?limit=100000').set('Cookie', cookie);
+    expect(tooBig.status).toBe(400);
+    const unknown = await request(app)
+      .get('/api/admin/logs?file=/etc/passwd')
+      .set('Cookie', cookie);
+    expect(unknown.status).toBe(400);
   });
 });

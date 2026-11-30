@@ -9,6 +9,7 @@ import {
   sessionCookieOptions,
 } from '../middleware/auth.js';
 import {
+  adminLogsQuery,
   adminOrdersQuery,
   createProductBody,
   idParam,
@@ -20,6 +21,7 @@ import {
   uuidParam,
 } from '../schemas/index.js';
 import type { AuthService } from '../services/authService.js';
+import type { LogService } from '../services/logService.js';
 import type { OrderService } from '../services/orderService.js';
 import type { ProductService } from '../services/productService.js';
 
@@ -42,6 +44,7 @@ export interface AdminRouterDeps {
   auth: AuthService;
   products: ProductService;
   orders: OrderService;
+  logs: LogService;
   cookieSecure: boolean;
   sessionTtlMinutes: number;
   loginRateLimit: number;
@@ -185,6 +188,13 @@ export function adminRouter(d: AdminRouterDeps): Router {
       'audit',
     );
     res.json({ orderId: id, status: change.after });
+  });
+
+  // Logs nach Kategorien (Status, Sicherheit, Fehler, Anfragen). Nur lesend; STDOUT/docker logs
+  // bleiben unverändert vollständig.
+  r.get('/logs', async (req, res) => {
+    const { limit } = parse(adminLogsQuery, req.query);
+    res.json(await d.logs.overview(limit));
   });
 
   return r;
