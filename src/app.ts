@@ -40,7 +40,8 @@ export function createApp({ config, pool, log, health }: AppDeps): AppContext {
 
   // --- sichere Defaults ---
   app.disable('x-powered-by'); // kein Framework-Fingerprinting
-  app.set('trust proxy', config.TRUST_PROXY); // nur hinter bekanntem Proxy X-Forwarded-For vertrauen
+  // X-Forwarded-For nur von bekannten Proxys (Hop-Anzahl/CIDR-Liste, Default: keinem) -> req.ip
+  app.set('trust proxy', config.TRUST_PROXY);
   app.set('query parser', 'simple'); // keine verschachtelten Objekte aus ?a[b]=c
 
   app.use(requestLogger(log));
