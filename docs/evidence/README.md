@@ -2,16 +2,34 @@
 
 | Feld | Nachweis | Art |
 |---|---|---|
+| 1 Build | [Release-Lauf 45052417206](https://github.com/Eebebeebe/security-by-design/actions/runs/45052417206) ⇒ [Release `v1.0.0-build.2`](https://github.com/Eebebeebe/security-by-design/releases/tag/v1.0.0-build.2), Image [`ghcr.io/eebebeebe/pizza-shop`](https://github.com/users/Eebebeebe/packages/container/package/pizza-shop) | automatische Veröffentlichung von `main` (Package derzeit privat, s. SCHUTZKONZEPT 1) |
 | 2 Code Security | [code-security/semgrep-positivtest-lokal.txt](code-security/semgrep-positivtest-lokal.txt) | Semgrep- und ESLint-Positivtests (lokal) |
-| 2 Code Security | CI-Läufe der Branches `demo/sast-sqli`, `demo/xss-frontend`, `demo/secret-leak` | rote Läufe (Actions) – Links nach dem ersten Push ergänzen |
+| 2 Code Security | [code-security/semgrep-regeltests-lokal.txt](code-security/semgrep-regeltests-lokal.txt) | `semgrep --test` der eigenen Regeln (auch im CI), Gegenprobe, Code von `demo/sast-sqli` wird von der Taint-Regel gefunden (lokal) |
+| 2 Code Security | [code-security/gitleaks-regeln-lokal.txt](code-security/gitleaks-regeln-lokal.txt) | eigene gitleaks-Regeln finden Postgres-URL-Passwort, `*PASS*`-Werte, `${VAR:-default}`; Repo und Historie sauber (lokal, gleiche Version wie CI) |
+| 2 Code Security | [code-security/demo-sast-sqli-lokal.txt](code-security/demo-sast-sqli-lokal.txt) | Branch `demo/sast-sqli`: Semgrep ❌ `pizza-sql-string-concat` (lokal, wie CI) |
+| 2 Code Security | [code-security/demo-codeql-sqli-lokal.txt](code-security/demo-codeql-sqli-lokal.txt) | Branch `demo/codeql-sqli` (`req.query` → `pool.query`): ESLint/Typcheck grün, Semgrep ❌; CodeQL nur auf GitHub |
+| 2 Code Security | [code-security/demo-xss-frontend-lokal.txt](code-security/demo-xss-frontend-lokal.txt) | Branch `demo/xss-frontend`: ESLint ❌, Semgrep ❌ (lokal, wie CI) |
+| 2 Code Security | [code-security/demo-secret-leak-lokal.txt](code-security/demo-secret-leak-lokal.txt) | Branch `demo/secret-leak`: gitleaks ❌ `pizza-password-env` + `github-pat` (lokal, wie CI) |
+| 2 Code Security | [CodeQL-Alert #1](https://github.com/Eebebeebe/security-by-design/security/code-scanning/1) | echter CI-Fund: `js/incomplete-sanitization` (High) in `scripts/junit-summary.mjs`, gefunden im [Security-Lauf 46166429416](https://github.com/Eebebeebe/security-by-design/actions/runs/46166429416); behoben mit Regressionstest `tests/unit/junitSummary.test.ts`, Alert schließt nach dem Push (s. SCHUTZKONZEPT 2.3) <!-- TODO(user): nach dem Push Status "fixed" prüfen und Fix-Commit eintragen --> |
+| 2 Code Security | [CodeQL-Alert #2](https://github.com/Eebebeebe/security-by-design/security/code-scanning/2) | False Positive `js/insufficient-password-hash` (Quelle nur Testcode), analysiert und per `paths-ignore: tests/` behoben (s. SCHUTZKONZEPT 2.3) |
+| 2 Code Security | [Security-Lauf 45032169672](https://github.com/Eebebeebe/security-by-design/actions/runs/45032169672) | echter CI-Fund: gitleaks `leaks found: 3`, geprüft und per [`.gitleaksignore`](../../.gitleaksignore) behandelt (s. SCHUTZKONZEPT 2.3) |
+| 2 Code Security | CI-Läufe der `demo/*`-Branches | <!-- TODO(user): Demo-Branches pushen (nur per Namen, nie --all) und hier die URLs der roten Läufe bzw. des CodeQL-Alerts eintragen --> noch nicht gepusht |
 | 2 Code Security | [`tests/unit/failfast.test.ts`](../../tests/unit/failfast.test.ts) | Fail-Fast-Positivtest (läuft in jeder CI) |
-| 3 Supply Chain | Releases → `sbom.cdx.json`, `trivy-report.txt` | SBOM + Image-Scan je Release |
-| 3 Supply Chain | CI-Lauf `demo/vulnerable-dependency` | `npm audit` schlägt an |
-| 4 Logging & Betrieb | [logging/demo-db-outage.log](logging/demo-db-outage.log) | echtes JSON-Log (Bestellung, Admin, DB-Ausfall) |
-| 4 Logging & Betrieb | [logging/demo-db-outage-analyse.md](logging/demo-db-outage-analyse.md) | Auswertung: Verfügbarkeit 71,43 %, Error-Events |
-| 4 Logging & Betrieb | [logging/healthcheck-unhealthy.txt](logging/healthcheck-unhealthy.txt) | Health-Check-Skript erkennt DB-Ausfall |
-| 5 Testing | [testing/testbericht.md](testing/testbericht.md) | lesbarer Testbericht (175/175) |
+| 3 Supply Chain | [`sbom.cdx.json`](https://github.com/Eebebeebe/security-by-design/releases/download/v1.0.0-build.2/sbom.cdx.json), [`trivy-report.txt`](https://github.com/Eebebeebe/security-by-design/releases/download/v1.0.0-build.2/trivy-report.txt) | SBOM + Image-Scan am Release `v1.0.0-build.2` |
+| 3 Supply Chain | [supply-chain/lockfile-check-positivtest-lokal.txt](supply-chain/lockfile-check-positivtest-lokal.txt) | Lockfile-Check schlägt bei fehlendem integrity/resolved an (lokal) |
+| 3 Supply Chain | [supply-chain/pinning-check-positivtest-lokal.txt](supply-chain/pinning-check-positivtest-lokal.txt) | Pinning-Check schlägt bei Action ohne SHA, Image ohne Digest, `.nvmrc` ≠ Dockerfile u. a. an (lokal) |
+| 3 Supply Chain | [supply-chain/demo-vulnerable-dependency-lokal.txt](supply-chain/demo-vulnerable-dependency-lokal.txt) | Branch `demo/vulnerable-dependency`: `npm audit` ❌ (lodash 4.17.20, high), Lockfile-Check grün (lokal) |
+| 3 Supply Chain | [supply-chain/demo-trivy-secret-lokal.txt](supply-chain/demo-trivy-secret-lokal.txt) | Branch `demo/trivy-secret`: Token nur im Image → gitleaks/Semgrep grün, Trivy ❌ `github-pat` CRITICAL (lokal ohne Docker, Image-Dateisystem nachgestellt) <!-- TODO(user): Link zum roten CI-Job "Docker-Build + Image-Scan (Trivy)" ergänzen --> |
+| 4 Logging & Betrieb | [logging/demo-outage.log](logging/demo-outage.log) | echtes JSON-Log (lokaler Lauf ohne Docker): Bestellung, Audit, Fehl-Logins + Rate-Limit, DB-Ausfall, App-Kill + Neustart, Stopp |
+| 4 Logging & Betrieb | [logging/demo-outage-ablauf.txt](logging/demo-outage-ablauf.txt) | Ablauf mit Zeitstempeln (Schritte wie `scripts/demo-outage.sh`) |
+| 4 Logging & Betrieb | [logging/demo-outage-analyse.md](logging/demo-outage-analyse.md) | Auswertung: Verfügbarkeit 37,15 %, 2 Lücken, 1 Neustart / 2 Instanzen, 6 Error-Events, Health-Probes separat |
+| 4 Logging & Betrieb | [logging/demo-outage-alert.txt](logging/demo-outage-alert.txt) | `--min-availability 99` ⇒ ALERT, Exit 2 |
+| 4 Logging & Betrieb | [logging/healthcheck-healthy.txt](logging/healthcheck-healthy.txt), [logging/healthcheck-unhealthy.txt](logging/healthcheck-unhealthy.txt) | Health-Check (`healthcheck.sh` und TS-Variante, lokaler Lauf): HEALTHY; UNHEALTHY mit gleicher Meldung bei fehlender Migration, DB-Ausfall und beendeter App (Exit 1) |
+| 5 Testing | [CI-Lauf 46167550641](https://github.com/Eebebeebe/security-by-design/actions/runs/46167550641) | Tests gegen Postgres im CI (`dev` @ `2cdd21c`, Stand vor den aktuellen Änderungen), JUnit-Artefakt `test-results` |
+| 5 Testing | [testing/testbericht.md](testing/testbericht.md) | lesbarer Testbericht (275/275, lokal gegen Postgres 17, mit Commit und Zeitpunkt) |
 | 5 Testing | [testing/mutationsprobe-lokal.txt](testing/mutationsprobe-lokal.txt) | eingebaute Sicherheitsfehler werden von Unit-Tests erkannt |
-| 5 Testing | [testing/positivtest-broken-stock-lokal.txt](testing/positivtest-broken-stock-lokal.txt) | Tests scheitern bei fehlerhafter Änderung |
+| 5 Testing | [testing/positivtest-broken-stock-lokal.txt](testing/positivtest-broken-stock-lokal.txt) | Branch `demo/broken-stock`: Tests scheitern bei fehlerhafter Änderung (lokal, gesamte Suite, 4 Tests rot) |
 
-Aktualisieren: `npm run test:report` (Testbericht), `npm run analyze-logs -- <log> > logging/….md` (Log-Auswertung), `npm run demo-branches` + Push (CI-Positivtests).
+CodeQL-Alert-Seiten im Security-Tab sind nur nach Anmeldung bei GitHub sichtbar (anonym 404); die verlinkten Actions-Läufe sind öffentlich. <!-- TODO(user): prüfen, dass der Dozent die Alert-Seiten öffnen kann (Repo-Zugriff), sonst Screenshot/JSON-Export unter code-security/ ablegen -->
+
+Aktualisieren: `DATABASE_URL=… npm run test:report` (Testbericht, braucht Postgres für die Integrationstests), `./scripts/demo-outage.sh` (Logging-Demo mit Compose: `logging/demo-outage*` und `logging/healthcheck-compose.txt`; die aktuellen `logging/`-Dateien stammen aus einem lokalen Lauf ohne Docker) bzw. `npm run analyze-logs -- --until <ISO-Zeit> <log> > logging/….md` (nur Auswertung), `npm run demo-branches` + Push nur der genannten `demo/*`-Branches (CI-Positivtests; lokale Nachweise `demo-*-lokal.txt` stammen aus einem Wegwerf-Klon), `npm run sast` (Semgrep-Regeltests + Scan).
