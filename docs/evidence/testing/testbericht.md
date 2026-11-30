@@ -1,6 +1,6 @@
 ## Testbericht
 
-Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.642Z
+Commit `3269c28` · Testlauf 2026-11-30T13:27:14.003Z
 
 **275 bestanden**, 0 fehlgeschlagen, 0 übersprungen (gesamt 275)
 
@@ -8,56 +8,56 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 
 | Ergebnis | Test | Dauer |
 |---|---|---|
-| ✅ | Admin-Authentifizierung > Session-Cookie ist HttpOnly, SameSite=Strict und auf /api/admin beschränkt | 93 ms |
-| ✅ | Admin-Authentifizierung > falsches Passwort und unbekannter Benutzer liefern dieselbe Antwort | 125 ms |
-| ✅ | Admin-Authentifizierung > Session-Token wird nur gehasht gespeichert | 61 ms |
-| ✅ | Admin-Authentifizierung > Logout invalidiert die Session serverseitig | 69 ms |
-| ✅ | Admin-Authentifizierung > abgelaufene Session wird abgelehnt | 64 ms |
-| ✅ | Admin-Authentifizierung > Rate-Limit bremst Brute-Force auf den Login | 153 ms |
-| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > erfolgreiche Logins zählen nicht -> der Admin sperrt sich nicht selbst aus | 242 ms |
-| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > Varianten des Benutzernamens (Groß/Klein, Leerzeichen) teilen sich einen Zähler | 119 ms |
-| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > Sperre gilt nur für die IP des Angreifers, nicht für den Admin an anderer IP | 153 ms |
-| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > Durchprobieren vieler Benutzernamen von einer IP wird pro IP begrenzt | 352 ms |
-| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > ohne TRUST_PROXY wird ein gefälschtes X-Forwarded-For ignoriert | 121 ms |
-| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > TRUST_PROXY=1: nur der vom Proxy angehängte letzte Eintrag zählt | 123 ms |
-| ✅ | Sortiment & Bestand > Produkt aus dem Sortiment nehmen -> verschwindet im Shop | 67 ms |
-| ✅ | Sortiment & Bestand > Bestand setzen und relativ anpassen | 65 ms |
+| ✅ | Admin-Authentifizierung > Session-Cookie ist HttpOnly, SameSite=Strict und auf /api/admin beschränkt | 95 ms |
+| ✅ | Admin-Authentifizierung > falsches Passwort und unbekannter Benutzer liefern dieselbe Antwort | 118 ms |
+| ✅ | Admin-Authentifizierung > Session-Token wird nur gehasht gespeichert | 63 ms |
+| ✅ | Admin-Authentifizierung > Logout invalidiert die Session serverseitig | 68 ms |
+| ✅ | Admin-Authentifizierung > abgelaufene Session wird abgelehnt | 65 ms |
+| ✅ | Admin-Authentifizierung > Rate-Limit bremst Brute-Force auf den Login | 144 ms |
+| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > erfolgreiche Logins zählen nicht -> der Admin sperrt sich nicht selbst aus | 224 ms |
+| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > Varianten des Benutzernamens (Groß/Klein, Leerzeichen) teilen sich einen Zähler | 112 ms |
+| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > Sperre gilt nur für die IP des Angreifers, nicht für den Admin an anderer IP | 142 ms |
+| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > Durchprobieren vieler Benutzernamen von einer IP wird pro IP begrenzt | 325 ms |
+| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > ohne TRUST_PROXY wird ein gefälschtes X-Forwarded-For ignoriert | 116 ms |
+| ✅ | Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen) > TRUST_PROXY=1: nur der vom Proxy angehängte letzte Eintrag zählt | 115 ms |
+| ✅ | Sortiment & Bestand > Produkt aus dem Sortiment nehmen -> verschwindet im Shop | 69 ms |
+| ✅ | Sortiment & Bestand > Bestand setzen und relativ anpassen | 64 ms |
 | ✅ | Sortiment & Bestand > Bestand kann nicht negativ werden | 62 ms |
-| ✅ | Sortiment & Bestand > neues Produkt anlegen, doppelter Name -> 409 | 63 ms |
-| ✅ | Sortiment & Bestand > Update ohne Felder oder mit unbekanntem Feld -> 400 | 70 ms |
-| ✅ | Bestellungen verwalten > listet Bestellungen inkl. Kundendaten nur für Admins | 67 ms |
-| ✅ | Bestellungen verwalten > erlaubt nur gültige Statusübergänge | 69 ms |
-| ✅ | Bestellungen verwalten > Stornierung bucht den Bestand zurück | 65 ms |
+| ✅ | Sortiment & Bestand > neues Produkt anlegen, doppelter Name -> 409 | 66 ms |
+| ✅ | Sortiment & Bestand > Update ohne Felder oder mit unbekanntem Feld -> 400 | 73 ms |
+| ✅ | Bestellungen verwalten > listet Bestellungen inkl. Kundendaten nur für Admins | 69 ms |
+| ✅ | Bestellungen verwalten > erlaubt nur gültige Statusübergänge | 73 ms |
+| ✅ | Bestellungen verwalten > Stornierung bucht den Bestand zurück | 66 ms |
 
 ### tests/integration/shop.test.ts
 
 | Ergebnis | Test | Dauer |
 |---|---|---|
-| ✅ | Produktkatalog > zeigt nur aktive Produkte mit Bestand | 58 ms |
-| ✅ | Produktkatalog > filtert nach Kategorie und Suchbegriff | 40 ms |
-| ✅ | Produktkatalog > LIKE-Wildcards im Suchbegriff werden wörtlich genommen | 35 ms |
-| ✅ | Produktkatalog > inaktives Produkt ist auch per ID nicht abrufbar | 33 ms |
-| ✅ | Bestellung > legt Bestellung an, rechnet mit DB-Preisen und reduziert den Bestand | 40 ms |
-| ✅ | Bestellung > lehnt Überverkauf ab und ändert dann NICHTS (atomar) | 35 ms |
-| ✅ | Bestellung > lehnt inaktive oder unbekannte Produkte ab | 36 ms |
-| ✅ | Bestellung > parallele Bestellungen verkaufen nie mehr als vorhanden | 42 ms |
-| ✅ | Bestellung > Bestellstatus nur mit korrektem Token (IDOR-Schutz) | 43 ms |
-| ✅ | Bestellung > Tracking-Token wird nur gehasht gespeichert | 37 ms |
-| ✅ | Health > readyz ist healthy, wenn DB und Schema passen | 35 ms |
+| ✅ | Produktkatalog > zeigt nur aktive Produkte mit Bestand | 64 ms |
+| ✅ | Produktkatalog > filtert nach Kategorie und Suchbegriff | 41 ms |
+| ✅ | Produktkatalog > LIKE-Wildcards im Suchbegriff werden wörtlich genommen | 38 ms |
+| ✅ | Produktkatalog > inaktives Produkt ist auch per ID nicht abrufbar | 38 ms |
+| ✅ | Bestellung > legt Bestellung an, rechnet mit DB-Preisen und reduziert den Bestand | 44 ms |
+| ✅ | Bestellung > lehnt Überverkauf ab und ändert dann NICHTS (atomar) | 38 ms |
+| ✅ | Bestellung > lehnt inaktive oder unbekannte Produkte ab | 39 ms |
+| ✅ | Bestellung > parallele Bestellungen verkaufen nie mehr als vorhanden | 47 ms |
+| ✅ | Bestellung > Bestellstatus nur mit korrektem Token (IDOR-Schutz) | 48 ms |
+| ✅ | Bestellung > Tracking-Token wird nur gehasht gespeichert | 40 ms |
+| ✅ | Health > readyz ist healthy, wenn DB und Schema passen | 36 ms |
 
 ### tests/unit/authService.test.ts
 
 | Ergebnis | Test | Dauer |
 |---|---|---|
-| ✅ | AuthService.login > erfolgreicher Login speichert nur den Hash des Session-Tokens | 33 ms |
-| ✅ | AuthService.login > Session läuft nach der konfigurierten TTL ab | 30 ms |
-| ✅ | AuthService.login > jeder Login erzeugt ein neues Token (keine Session Fixation) | 59 ms |
-| ✅ | AuthService.login > räumt abgelaufene Sessions beim Login auf | 27 ms |
-| ✅ | AuthService.login > falsches Passwort -> null, keine Session | 30 ms |
-| ✅ | AuthService.login > unbekannter Benutzer -> null und trotzdem Hash-Berechnung (gleiche Laufzeit) | 54 ms |
+| ✅ | AuthService.login > erfolgreicher Login speichert nur den Hash des Session-Tokens | 29 ms |
+| ✅ | AuthService.login > Session läuft nach der konfigurierten TTL ab | 26 ms |
+| ✅ | AuthService.login > jeder Login erzeugt ein neues Token (keine Session Fixation) | 55 ms |
+| ✅ | AuthService.login > räumt abgelaufene Sessions beim Login auf | 25 ms |
+| ✅ | AuthService.login > falsches Passwort -> null, keine Session | 25 ms |
+| ✅ | AuthService.login > unbekannter Benutzer -> null und trotzdem Hash-Berechnung (gleiche Laufzeit) | 50 ms |
 | ✅ | AuthService Sessions > resolveSession sucht nur per Hash und nur nicht abgelaufene Sessions | 0 ms |
 | ✅ | AuthService Sessions > logout löscht die Session per Hash | 0 ms |
-| ✅ | AuthService Sessions > ensureAdmin überschreibt ein bestehendes Passwort nicht | 27 ms |
+| ✅ | AuthService Sessions > ensureAdmin überschreibt ein bestehendes Passwort nicht | 25 ms |
 
 ### tests/unit/config.test.ts
 
@@ -75,7 +75,7 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 | ✅ | Konfiguration (Fail Fast beim Start) > gibt in der Fehlermeldung niemals den geheimen Wert aus | 0 ms |
 | ✅ | TRUST_PROXY (Reverse-Proxy-Vertrauen) > false/0/leer -> keinem Proxy vertrauen | 0 ms |
 | ✅ | TRUST_PROXY (Reverse-Proxy-Vertrauen) > Hop-Anzahl 1-5 | 0 ms |
-| ✅ | TRUST_PROXY (Reverse-Proxy-Vertrauen) > kommagetrennte IPs/CIDRs und Express-Namen | 5 ms |
+| ✅ | TRUST_PROXY (Reverse-Proxy-Vertrauen) > kommagetrennte IPs/CIDRs und Express-Namen | 3 ms |
 | ✅ | TRUST_PROXY (Reverse-Proxy-Vertrauen) > true wird abgewiesen (jeder Client könnte X-Forwarded-For fälschen) | 0 ms |
 | ✅ | TRUST_PROXY (Reverse-Proxy-Vertrauen) > zu viele Hops -> Start verweigert | 0 ms |
 | ✅ | TRUST_PROXY (Reverse-Proxy-Vertrauen) > negative Zahl -> Start verweigert | 0 ms |
@@ -109,33 +109,33 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 
 | Ergebnis | Test | Dauer |
 |---|---|---|
-| ✅ | Passwort-Hashing & Tokens > hash ist gesalzen und verifizierbar | 119 ms |
+| ✅ | Passwort-Hashing & Tokens > hash ist gesalzen und verifizierbar | 107 ms |
 | ✅ | Passwort-Hashing & Tokens > kaputte Hash-Formate werden sicher abgelehnt | 0 ms |
-| ✅ | Passwort-Hashing & Tokens > Tokens sind 256 Bit, URL-sicher und eindeutig | 2 ms |
+| ✅ | Passwort-Hashing & Tokens > Tokens sind 256 Bit, URL-sicher und eindeutig | 3 ms |
 
 ### tests/unit/failfast.test.ts
 
 | Ergebnis | Test | Dauer |
 |---|---|---|
-| ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > leere Bestellung -> 400 VALIDATION_FAILED, keine DB-Abfrage | 30 ms |
+| ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > leere Bestellung -> 400 VALIDATION_FAILED, keine DB-Abfrage | 35 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > negative Menge -> 400 VALIDATION_FAILED, keine DB-Abfrage | 4 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > Menge zu groß -> 400 VALIDATION_FAILED, keine DB-Abfrage | 3 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > Preis vom Client (Mass Assignment) -> 400 VALIDATION_FAILED, keine DB-Abfrage | 3 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > SQL im productId -> 400 VALIDATION_FAILED, keine DB-Abfrage | 3 ms |
-| ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > doppeltes Produkt -> 400 VALIDATION_FAILED, keine DB-Abfrage | 2 ms |
+| ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > doppeltes Produkt -> 400 VALIDATION_FAILED, keine DB-Abfrage | 3 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > ungültige PLZ -> 400 VALIDATION_FAILED, keine DB-Abfrage | 2 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > Steuerzeichen im Namen (Log Injection) -> 400 VALIDATION_FAILED, keine DB-Abfrage | 2 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > unbekanntes Feld -> 400 VALIDATION_FAILED, keine DB-Abfrage | 3 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > Steuerzeichen im Login-Benutzernamen (Log Injection) -> 400 ohne DB | 3 ms |
-| ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > ungültige Produkt-ID im Pfad -> 400 ohne DB | 3 ms |
+| ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > ungültige Produkt-ID im Pfad -> 400 ohne DB | 2 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > Order-Lookup ohne gültiges Token-Format -> 400 ohne DB | 3 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > kaputtes JSON -> 400 MALFORMED_REQUEST | 3 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > zu großer Body (> 10 kB) -> 413 | 3 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > unbekannter Zeichensatz im Body -> 415 ohne DB | 2 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > kaputte Prozent-Kodierung im Pfad (/api/products/%E0%A4%A) -> 400 MALFORMED_REQUEST, warn statt error, ohne DB | 5 ms |
 | ✅ | Fail Fast: ungültige Eingaben erreichen die Datenbank nie > kaputte Prozent-Kodierung im Pfad (/api/orders/%ZZ) -> 400 MALFORMED_REQUEST, warn statt error, ohne DB | 3 ms |
-| ✅ | Sichere Fehlerbehandlung > unerwarteter Fehler -> generische 500 ohne Stacktrace/Interna, mit requestId | 4 ms |
-| ✅ | Sichere Fehlerbehandlung > unbekannter API-Endpunkt -> 404 im Standardformat | 2 ms |
+| ✅ | Sichere Fehlerbehandlung > unerwarteter Fehler -> generische 500 ohne Stacktrace/Interna, mit requestId | 3 ms |
+| ✅ | Sichere Fehlerbehandlung > unbekannter API-Endpunkt -> 404 im Standardformat | 3 ms |
 | ✅ | Sichere Fehlerbehandlung > Readiness meldet unhealthy (503), wenn die DB nicht erreichbar ist | 2 ms |
 | ✅ | Sichere Defaults (HTTP-Header & Admin-Schutz) > setzt Security-Header und verrät kein Framework | 2 ms |
 | ✅ | Sichere Defaults (HTTP-Header & Admin-Schutz) > API-Antworten werden nicht gecacht | 2 ms |
@@ -149,21 +149,21 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 | Ergebnis | Test | Dauer |
 |---|---|---|
 | ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > gesund (kompaktes JSON) | 19 ms |
-| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > gesund (eingerücktes JSON) | 13 ms |
-| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > DB down (migrations=unknown ist kein eigener Grund) | 13 ms |
-| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > Migrationen fehlen | 13 ms |
-| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > keine JSON-Antwort (z.B. Proxy-Fehlerseite) | 13 ms |
-| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > 200, aber Status nicht healthy | 13 ms |
+| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > gesund (eingerücktes JSON) | 14 ms |
+| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > DB down (migrations=unknown ist kein eigener Grund) | 14 ms |
+| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > Migrationen fehlen | 14 ms |
+| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > keine JSON-Antwort (z.B. Proxy-Fehlerseite) | 15 ms |
+| ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > 200, aber Status nicht healthy | 14 ms |
 | ✅ | Health-Check-Meldungen (healthVerdict + healthcheck.sh) > nicht erreichbar: gleiche Meldung, Exit 1 | 6 ms |
 
 ### tests/unit/junitSummary.test.ts
 
 | Ergebnis | Test | Dauer |
 |---|---|---|
-| ✅ | junit-summary: Markdown-Escaping der Testnamen > Pipes im Testnamen zerschneiden die Tabelle nicht | 28 ms |
-| ✅ | junit-summary: Markdown-Escaping der Testnamen > Backslash vor Pipe wird mit escaped (CodeQL js/incomplete-sanitization) | 26 ms |
-| ✅ | junit-summary: Inhalt und Kopfzeile > zeigt den Testnamen, nicht den Dateinamen aus classname | 29 ms |
-| ✅ | junit-summary: Inhalt und Kopfzeile > nennt Commit und Zeitpunkt des Testlaufs | 27 ms |
+| ✅ | junit-summary: Markdown-Escaping der Testnamen > Pipes im Testnamen zerschneiden die Tabelle nicht | 32 ms |
+| ✅ | junit-summary: Markdown-Escaping der Testnamen > Backslash vor Pipe wird mit escaped (CodeQL js/incomplete-sanitization) | 32 ms |
+| ✅ | junit-summary: Inhalt und Kopfzeile > zeigt den Testnamen, nicht den Dateinamen aus classname | 33 ms |
+| ✅ | junit-summary: Inhalt und Kopfzeile > nennt Commit und Zeitpunkt des Testlaufs | 30 ms |
 
 ### tests/unit/logAnalysis.test.ts
 
@@ -179,7 +179,7 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 | ✅ | Log-Auswertung > ignoriert Einträge nach --until | 0 ms |
 | ✅ | Log-Auswertung > erkennt Neustart mit neuer Instanz als Lücke + Neustart | 0 ms |
 | ✅ | Log-Auswertung > Neustart derselben Instanz (Logs ohne instance): app.started beendet die alte Abdeckung | 0 ms |
-| ✅ | Log-Auswertung > Heartbeats mehrerer Instanzen verdecken keine Ausfälle | 0 ms |
+| ✅ | Log-Auswertung > Heartbeats mehrerer Instanzen verdecken keine Ausfälle | 3 ms |
 | ✅ | Log-Auswertung > eine gesunde Instanz reicht für Verfügbarkeit | 0 ms |
 | ✅ | Log-Auswertung > ohne Heartbeats: Verfügbarkeit n/a | 0 ms |
 | ✅ | Log-Auswertung > berechnet 5xx-Quote und Error-Events, ignoriert Fremdzeilen | 1 ms |
@@ -187,16 +187,16 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 | ✅ | Log-Auswertung > Error-Events pro Stunde = Anzahl / Dauer des Zeitraums | 0 ms |
 | ✅ | Log-Auswertung > filtert mit --since | 0 ms |
 | ✅ | Log-Auswertung > erzeugt lesbares Markdown | 0 ms |
-| ✅ | analyze-logs CLI > --min-availability "abc" -> Exit 64 | 56 ms |
-| ✅ | analyze-logs CLI > --min-availability "" -> Exit 64 | 54 ms |
-| ✅ | analyze-logs CLI > --min-availability "101" -> Exit 64 | 54 ms |
-| ✅ | analyze-logs CLI > --format "xml" -> Exit 64 | 58 ms |
-| ✅ | analyze-logs CLI > --until "gestern" -> Exit 64 | 55 ms |
-| ✅ | analyze-logs CLI > --min-availability "-1" -> Exit 64 | 55 ms |
-| ✅ | analyze-logs CLI > --min-availability=-1 undefined -> Exit 64 | 56 ms |
-| ✅ | analyze-logs CLI > --unbekannt undefined -> Exit 64 | 53 ms |
+| ✅ | analyze-logs CLI > --min-availability "abc" -> Exit 64 | 57 ms |
+| ✅ | analyze-logs CLI > --min-availability "" -> Exit 64 | 60 ms |
+| ✅ | analyze-logs CLI > --min-availability "101" -> Exit 64 | 57 ms |
+| ✅ | analyze-logs CLI > --format "xml" -> Exit 64 | 56 ms |
+| ✅ | analyze-logs CLI > --until "gestern" -> Exit 64 | 56 ms |
+| ✅ | analyze-logs CLI > --min-availability "-1" -> Exit 64 | 61 ms |
+| ✅ | analyze-logs CLI > --min-availability=-1 undefined -> Exit 64 | 64 ms |
+| ✅ | analyze-logs CLI > --unbekannt undefined -> Exit 64 | 56 ms |
 | ✅ | analyze-logs CLI > Default --until=now: lange zurückliegender letzter Heartbeat -> ALERT, Exit 2 | 59 ms |
-| ✅ | analyze-logs CLI > --until last: archiviertes Log ohne Stille am Ende -> Exit 0 | 57 ms |
+| ✅ | analyze-logs CLI > --until last: archiviertes Log ohne Stille am Ende -> Exit 0 | 62 ms |
 
 ### tests/unit/middleware.test.ts
 
@@ -242,7 +242,7 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 
 | Ergebnis | Test | Dauer |
 |---|---|---|
-| ✅ | Logger > schreibt JSON mit Zeitstempel, Level als Text und Zahl, Service-Name | 5 ms |
+| ✅ | Logger > schreibt JSON mit Zeitstempel, Level als Text und Zahl, Service-Name | 4 ms |
 | ✅ | Logger > schwärzt Passwörter, Tokens, Telefonnummern und Cookies | 1 ms |
 | ✅ | Logger > Steuerzeichen in Werten werden als JSON escaped (keine gefälschten Logzeilen) | 1 ms |
 | ✅ | Logger > loggt von Fehlern nur erlaubte Felder (kein pg-Client, secretKey, detail) | 2 ms |
@@ -250,10 +250,10 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 | ✅ | Logger > kennzeichnet den Prozesslauf mit instance | 1 ms |
 | ✅ | Logger > respektiert das Log-Level | 0 ms |
 | ✅ | Logger > LOG_FILE wird angehängt (O_APPEND) -> logrotate copytruncate hinterlässt keine Lücke | 2 ms |
-| ✅ | requestLogger > loggt Pfad und Route, aber nie den Query-String | 16 ms |
-| ✅ | requestLogger > Log-Level folgt dem Status: 5xx error, 4xx warn, Health-Probes nur debug | 5 ms |
-| ✅ | requestLogger > markiert Health-Probes mit probe:true; 503 der Probe nur warn (Ausfall meldet der Heartbeat) | 4 ms |
-| ✅ | requestLogger > requestId im Log entspricht dem Response-Header | 1 ms |
+| ✅ | requestLogger > loggt Pfad und Route, aber nie den Query-String | 18 ms |
+| ✅ | requestLogger > Log-Level folgt dem Status: 5xx error, 4xx warn, Health-Probes nur debug | 6 ms |
+| ✅ | requestLogger > markiert Health-Probes mit probe:true; 503 der Probe nur warn (Ausfall meldet der Heartbeat) | 5 ms |
+| ✅ | requestLogger > requestId im Log entspricht dem Response-Header | 2 ms |
 | ✅ | HealthService > healthy, wenn DB antwortet und alle Migrationen angewendet sind | 1 ms |
 | ✅ | HealthService > unhealthy (pending), wenn Migrationen fehlen | 0 ms |
 | ✅ | HealthService > unhealthy (pending), wenn die Migrationstabelle fehlt, DB aber erreichbar ist | 0 ms |
@@ -265,8 +265,8 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 | ✅ | HealthService > Fehlergrund als kurzer Code: Code mit unerwartetem Format -> () => (0,__vite_ssr_import_10__.pgError)("irgendwas <script>") | 0 ms |
 | ✅ | HealthService > Fehlergrund bei Schema-Problemen: fehlende Tabelle (SQLSTATE) bzw. MIGRATIONS_PENDING | 1 ms |
 | ✅ | HealthService > parallele Checks teilen sich EINEN DB-Check, Ergebnis wird 1 s wiederverwendet | 1 ms |
-| ✅ | HealthService > auch ein hängender Check wird geteilt (keine Query-Lawine während eines Timeouts) | 0 ms |
-| ✅ | HealthService > /readyz: parallele Probes -> ein DB-Check; Fehlergrund nicht in der öffentlichen Antwort | 6 ms |
+| ✅ | HealthService > auch ein hängender Check wird geteilt (keine Query-Lawine während eines Timeouts) | 1 ms |
+| ✅ | HealthService > /readyz: parallele Probes -> ein DB-Check; Fehlergrund nicht in der öffentlichen Antwort | 8 ms |
 | ✅ | HealthService > Heartbeat schreibt healthy als info und unhealthy als error | 52 ms |
 
 ### tests/unit/orderService.test.ts
@@ -284,7 +284,7 @@ Commit `2cdd21c` + nicht committete Änderungen · Testlauf 2026-11-30T00:36:06.
 | ✅ | Zustandsautomat Bestellstatus > Endzustände haben keine Übergänge | 0 ms |
 | ✅ | Zustandsautomat Bestellstatus > kein Status kann in sich selbst oder zurück nach "received" wechseln | 0 ms |
 | ✅ | Zustandsautomat Bestellstatus > jeder Status ist von "received" aus erreichbar | 0 ms |
-| ✅ | Zustandsautomat Bestellstatus > ungültiger Übergang -> ConflictError, kein UPDATE | 1 ms |
+| ✅ | Zustandsautomat Bestellstatus > ungültiger Übergang -> ConflictError, kein UPDATE | 0 ms |
 | ✅ | Zustandsautomat Bestellstatus > Stornierung bucht den Bestand zurück, normaler Wechsel nicht | 0 ms |
 | ✅ | Zustandsautomat Bestellstatus > unbekannte Bestellung -> NotFoundError | 0 ms |
 
