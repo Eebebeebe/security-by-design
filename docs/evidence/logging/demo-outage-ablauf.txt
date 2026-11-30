@@ -1,0 +1,13 @@
+# Lokaler Lauf ohne Docker (gleiche Schritte wie scripts/demo-outage.sh): node v24.22.3 dist/server.js, PostgreSQL 17 lokal (pg_ctl), HEARTBEAT_INTERVAL_MS=5000
+2026-11-29T22:19:58Z  App starten (node dist/server.js, HEARTBEAT_INTERVAL_MS=5000)
+2026-11-29T22:19:59Z  Health-Check: HEALTHY erwartet
+2026-11-29T22:20:14Z  Bestellung anlegen
+2026-11-29T22:20:14Z  Admin-Login + Audit-Aktion (Bestand +1)
+2026-11-29T22:20:15Z  Fehl-Logins bis zum Rate-Limit (HTTP 429)
+2026-11-29T22:20:15Z  Rate-Limit: HTTP 429 beim 11. Fehlversuch
+2026-11-29T22:20:15Z  Datenbank stoppen (25 s, pg_ctl stop -m fast)
+2026-11-29T22:20:40Z  Datenbank starten (pg_ctl start)
+2026-11-29T22:20:53Z  App hart beenden (kill -9, 30 s)
+2026-11-29T22:21:23Z  App starten
+2026-11-29T22:21:34Z  App geordnet stoppen (SIGTERM), 15 s warten
+2026-11-29T22:21:49Z  Auswertungsende (--until) 2026-11-29T22:21:49Z

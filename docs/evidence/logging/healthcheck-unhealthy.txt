@@ -1,1 +1,26 @@
-UNHEALTHY: HTTP 503, fehlgeschlagen: database=down, migrations=unknown  (exit 1)
+# Migration entfernt (DELETE FROM schema_migrations: eine Zeile) – Schema gilt als veraltet
+$ ./scripts/healthcheck.sh http://127.0.0.1:3457
+UNHEALTHY: Datenbankschema veraltet (Migrationen fehlen)
+(exit 1)
+
+$ node dist/tools/healthcheck.js
+UNHEALTHY: Datenbankschema veraltet (Migrationen fehlen)
+(exit 1)
+
+# Datenbank gestoppt (pg_ctl stop)
+$ ./scripts/healthcheck.sh http://127.0.0.1:3457
+UNHEALTHY: Datenbank nicht erreichbar
+(exit 1)
+
+$ node dist/tools/healthcheck.js
+UNHEALTHY: Datenbank nicht erreichbar
+(exit 1)
+
+# App-Prozess beendet (kill -9)
+$ ./scripts/healthcheck.sh http://127.0.0.1:3457
+UNHEALTHY: Anwendung unter http://127.0.0.1:3457 nicht erreichbar (Prozess/Container läuft nicht oder Port falsch)
+(exit 1)
+
+$ node dist/tools/healthcheck.js
+UNHEALTHY: Anwendung unter http://127.0.0.1:3457 nicht erreichbar (Prozess/Container läuft nicht oder Port falsch)
+(exit 1)

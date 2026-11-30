@@ -1,0 +1,9 @@
+# Lokaler Lauf ohne Docker: node v24.22.3 dist/server.js, PostgreSQL 17 lokal
+$ ./scripts/healthcheck.sh http://127.0.0.1:3457
+HEALTHY: Datenbank erreichbar, Schema aktuell
+(exit 0)
+
+$ node dist/tools/healthcheck.js
+HEALTHY: Datenbank erreichbar, Schema aktuell
+(exit 0)
+

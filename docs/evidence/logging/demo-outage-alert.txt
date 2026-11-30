@@ -1,0 +1,3 @@
+$ npm run analyze-logs -- --until 2026-11-29T22:21:49Z --min-availability 99 docs/evidence/logging/demo-outage.log
+ALERT: Verfügbarkeit 37.15 % < Schwellwert 99 %
+(exit 2)
