@@ -1,0 +1,29 @@
+# Docker-HEALTHCHECK (Dockerfile: node dist/tools/healthcheck.js, interval 30s, timeout 5s, retries 3) unter docker compose
+# 2026-11-30T13:19:28Z, Image pizza-shop:local (Arbeitsstand auf 2cdd21c, lokal gebaut)
+
+## Ausgangszustand
+$ docker compose ps --format "table {{.Service}}\t{{.Status}}"
+SERVICE   STATUS
+app       Up 29 seconds (healthy)
+db        Up About a minute (healthy)
+
+## 13:19:28Z docker compose stop db
+
+## 13:20:34Z Status nach 66 s ohne Datenbank
+$ docker compose ps --format "table {{.Service}}\t{{.Status}}"
+SERVICE   STATUS
+app       Up About a minute (unhealthy)
+
+Letzte Prüfung des Containers (docker inspect .State.Health.Log):
+13:19:33Z exit=1 UNHEALTHY: Datenbank nicht erreichbar
+13:20:03Z exit=1 UNHEALTHY: Datenbank nicht erreichbar
+13:20:33Z exit=1 UNHEALTHY: Datenbank nicht erreichbar
+
+## 13:20:34Z docker compose start db
+
+## 13:21:04Z Status nach 30 s mit Datenbank
+$ docker compose ps --format "table {{.Service}}\t{{.Status}}"
+SERVICE   STATUS
+app       Up 2 minutes (healthy)
+db        Up 30 seconds (healthy)
+

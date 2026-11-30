@@ -1,15 +1,15 @@
 # Log-Auswertung
 
-Zeitraum: 2026-11-29T22:19:58.975Z bis 2026-11-29T22:21:49.000Z (110 s)
+Zeitraum: 2026-11-30T13:16:59.740Z bis 2026-11-30T13:18:57.000Z (117 s)
 Zeilen: 64 (davon nicht auswertbar: 0)
 
 ## Verfügbarkeit
 
 | Kennzahl | Wert |
 |---|---|
-| Verfügbarkeit | **37.15 %** |
-| Uptime / Downtime | 41 s / 69 s |
-| Heartbeats (healthy / unhealthy) | 14 (9 / 5) |
+| Verfügbarkeit | **44.23 %** |
+| Uptime / Downtime | 52 s / 65 s |
+| Heartbeats (healthy / unhealthy) | 16 (11 / 5) |
 | Heartbeat-Lücken (Prozess weg) | 2 |
 | Neustarts / Instanzen | 1 / 2 |
 
@@ -20,8 +20,8 @@ Zeilen: 64 (davon nicht auswertbar: 0)
 | Requests gesamt | 15 |
 | 2xx / 4xx / 5xx | 4 / 11 / 0 |
 | 5xx-Quote | **0 %** |
-| Health-Probes (fehlgeschlagen) | 3 (3) |
-| Error-Events (level >= error) | 6 (196.3 pro Stunde) |
+| Health-Probes (fehlgeschlagen) | 4 (4) |
+| Error-Events (level >= error) | 6 (184.2 pro Stunde) |
 
 Häufigste Error-Events:
 
