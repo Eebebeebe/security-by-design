@@ -1,15 +1,42 @@
-Positivtest: Anwendungstests scheitern bei fehlerhafter Änderung (lokal reproduziert, 2026-11-22)
+Positivtest Anwendungstests: Bestand wird nach Bestellung nicht reduziert
+Lokal reproduziert am 2026-11-30. Basis: Commit 2cdd21c + nicht committeter Arbeitsstand dieses Repos,
+in einem Wegwerf-Klon committet (53ca196); darauf 'node scripts/create-demo-branches.mjs' ->
+Branch demo/broken-stock = Commit 9bb4e0d (nur im Klon, nicht gepusht). Zufallswerte wie Tokens sind hier geschwärzt.
 
-Änderung (identisch zu Branch demo/broken-stock, erzeugt durch scripts/create-demo-branches.mjs):
-  src/services/orderService.ts
-  - 'UPDATE products SET stock = stock - $2, updated_at = now() WHERE id = $1'
-  + 'UPDATE products SET updated_at = now() WHERE id = $1 AND $2::int > 0'
+Änderung gegenüber der Basis:
+$ git diff --stat 53ca196 demo/broken-stock
+ src/services/orderService.ts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
 
-$ npx vitest run tests/integration/shop.test.ts
-     × legt Bestellung an, rechnet mit DB-Preisen und reduziert den Bestand
-     × parallele Bestellungen verkaufen nie mehr als vorhanden
+diff --git a/src/services/orderService.ts b/src/services/orderService.ts
+index d9ff81c..dda3b78 100644
+--- a/src/services/orderService.ts
++++ b/src/services/orderService.ts
+@@ -107,7 +107,7 @@ export class OrderService {
+           [order.id, item.productId, item.quantity, item.unitPriceCents],
+         );
+         await client.query(
+-          'UPDATE products SET stock = stock - $2, updated_at = now() WHERE id = $1',
++          'UPDATE products SET updated_at = now() WHERE id = $1 AND $2::int > 0',
+           [item.productId, item.quantity],
+         );
+       }
+
+Gesamte Suite wie im CI-Job "Anwendungstests (Postgres)", lokal gegen PostgreSQL 17:
+$ DATABASE_URL=postgres://test:test@localhost:55432/pizza_demo npx vitest run
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/integration/admin.test.ts > Bestellungen verwalten > Stornierung bucht den Bestand zurück
+AssertionError: expected 10 to be 7 // Object.is equality
  FAIL  tests/integration/shop.test.ts > Bestellung > legt Bestellung an, rechnet mit DB-Preisen und reduziert den Bestand
+AssertionError: expected 10 to be 8 // Object.is equality
  FAIL  tests/integration/shop.test.ts > Bestellung > parallele Bestellungen verkaufen nie mehr als vorhanden
-      Tests  2 failed | 9 passed (11)
+AssertionError: expected 4 to be 2 // Object.is equality
+ FAIL  tests/unit/orderService.test.ts > OrderService.create > rechnet ausschließlich mit Preisen aus der DB und reduziert den Bestand
+AssertionError: expected [] to deeply equal [ [ 1, 2 ], [ 2, 1 ] ]
+ Test Files  3 failed | 11 passed (14)
+      Tests  4 failed | 271 passed (275)
+(Exit-Code 1)
 
-Im CI: siehe roten Lauf des Branches demo/broken-stock (Actions -> CI -> "Anwendungstests (Postgres)").
+Auf der Basis (ohne die Änderung) ist dieselbe Suite grün, siehe testbericht.md.
+Nachstellen: npm run demo-branches, Branch demo/broken-stock auschecken, Postgres starten,
+DATABASE_URL setzen, npx vitest run (bzw. npm run test:report).
