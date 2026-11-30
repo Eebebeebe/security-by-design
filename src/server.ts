@@ -34,8 +34,9 @@ async function main(): Promise<void> {
   });
 
   // Letzte Verteidigungslinie: nichts darf unbemerkt untergehen.
+  // Ursache immer als `err` loggen (nur dieses Feld wird als Fehler serialisiert, s. logger.ts).
   process.on('unhandledRejection', (reason) => {
-    log.fatal({ event: 'app.crash', reason }, 'unhandled promise rejection');
+    log.fatal({ event: 'app.crash', err: reason }, 'unhandled promise rejection');
     process.exit(1);
   });
   process.on('uncaughtException', (err) => {
