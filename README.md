@@ -76,6 +76,14 @@ docker compose up -d
 ./scripts/healthcheck.sh          # -> HEALTHY
 ```
 
+Unter Windows ohne `openssl` erzeugen diese PowerShell-Befehle gleichwertige Zufallswerte (24 Byte, PowerShell 5.1 und 7):
+
+```powershell
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$b = New-Object byte[] 24; $rng.GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join ''  # hex -> POSTGRES_PASSWORD
+$b = New-Object byte[] 24; $rng.GetBytes($b); [Convert]::ToBase64String($b)  # base64 -> ADMIN_PASSWORD
+```
+
 Ohne `git clone`: Jedes Release hängt `docker-compose.yml` und `env.example` an, in denen `APP_IMAGE` bereits auf Tag + Digest dieses Releases steht. Die Befehle stehen in den Release-Notizen (`curl` beider Dateien, `.env` anlegen, `docker compose up -d --wait`). <!-- TODO(user): gilt ab dem ersten Release-Lauf nach dem Merge dieser release.yml auf main; dann Link auf /releases/latest prüfen. -->
 
 Shop: <http://localhost:3000> · Admin: <http://localhost:3000/admin.html>
