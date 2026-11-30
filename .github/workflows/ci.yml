@@ -1,13 +1,17 @@
-# CI: Qualitäts- und Sicherheits-Gates für jeden Push und Pull Request.
+# CI: Qualitäts- und Sicherheits-Gates für jeden Pull Request und jeden Push auf dev/demo/**.
 # Wird außerdem von release.yml (main) als Gate wiederverwendet (workflow_call).
 #
 # Supply Chain: Alle Actions sind per Commit-SHA gepinnt (Kommentar = Release-Tag).
-# Ein Tag kann umgehängt werden, ein Commit-SHA nicht.
+# Ein Tag kann umgehängt werden, ein Commit-SHA nicht. Container-Images (Postgres, BuildKit) und
+# von Actions nachgeladene Tools (Trivy) sind mit Tag + Digest bzw. exakter Version gepinnt.
+# scripts/check-pins.sh erzwingt das als erster Schritt im Job "quality".
 name: CI
 
 on:
+  # push nur auf dev und demo/** (Positivtests ohne PR); main läuft über release.yml (inkl. dieser
+  # Jobs). Feature-Branches laufen nur über pull_request, damit ein PR-Branch nicht doppelt läuft.
   push:
-    branches-ignore: [main] # main läuft über release.yml (inkl. dieser Jobs)
+    branches: [dev, 'demo/**']
   pull_request:
   workflow_call:
 
@@ -27,10 +31,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Pinning-Check (Actions per SHA, Images per Digest, .nvmrc = Dockerfile)
+        run: bash scripts/check-pins.sh
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Lockfile-Integrität (jeder Eintrag mit sha512-integrity + Registry-URL)
+        run: node scripts/check-lockfile.mjs
       - name: Install (exakt nach Lockfile, ohne Install-Skripte)
         run: npm ci --ignore-scripts
       - name: ESLint (inkl. eslint-plugin-security)
@@ -39,7 +47,7 @@ jobs:
         run: npm run typecheck
       - name: npm audit (bekannte Schwachstellen, ab high)
         run: npm audit --audit-level=high
-      - name: Lockfile-Integrität (Registry-Signaturen)
+      - name: Registry-Signaturen und Attestierungen (npm audit signatures)
         run: npm audit signatures
 
   test:
@@ -48,6 +56,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
+        # muss exakt dem Image in docker-compose.yml entsprechen (check-pins.sh)
         image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
         env:
           POSTGRES_USER: test
@@ -91,6 +100,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # BuildKit-Image gepinnt (Default wäre das wandernde Tag buildx-stable-1); Update manuell
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       - name: Image bauen (lokal, ohne Push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -104,11 +116,28 @@ jobs:
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: pizza-shop:ci
+          version: v0.70.0 # Trivy-Binary explizit gepinnt (sonst Default der Action)
           scanners: vuln,secret,misconfig
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
           format: table
+          output: trivy-report.txt
+      - name: Trivy-Report ins Log und in die Job-Summary (auch bei Befunden)
+        if: always()
+        run: |
+          [ -f trivy-report.txt ] || { echo "kein Trivy-Report erzeugt"; exit 0; }
+          { echo "Image: pizza-shop:ci (Commit ${GITHUB_SHA})"; echo; cat trivy-report.txt; } > report.tmp
+          mv report.tmp trivy-report.txt
+          cat trivy-report.txt
+          { echo '### Trivy (Image-Scan)'; echo; echo '```text'; cat trivy-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trivy-report
+          path: trivy-report.txt
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Smoke-Test – Container startet nicht ohne sichere Konfiguration (Fail Fast)
         run: |
           set +e
