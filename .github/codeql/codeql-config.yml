@@ -4,8 +4,8 @@ name: pizza-shop CodeQL
 queries:
   - uses: security-extended
 
-# Analysiert wird nur Code, der ausgeliefert wird (src/, public/).
-# tests/ ist ausgenommen: Testcode läuft nie produktiv und erzeugt durch seine Prüfungen
+# Analysiert wird der gesamte JS/TS-Code im Repo (src/, public/, scripts/, Konfigurationsdateien)
+# außer Testcode. tests/ ist ausgenommen: Testcode läuft nie produktiv und erzeugt durch seine Prüfungen
 # Fehlalarme. Beispiel: authService.test.ts hasht das Session-Token aus login() mit SHA-256,
 # um zu prüfen, dass nur der Hash gespeichert wird. CodeQL hält das Login-Ergebnis per
 # Heuristik für ein Passwort (js/insufficient-password-hash). Es ist aber ein 256-Bit-
