@@ -1,10 +1,10 @@
-# syntax=docker/dockerfile:1
 # Basis-Image mit exaktem Release-Tag UND Digest gepinnt (Supply Chain: reproduzierbar, nicht austauschbar).
-# Aktualisierung über Dependabot (package-ecosystem: docker).
-ARG NODE_IMAGE=node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+# Bewusst als Literal in beiden FROM-Zeilen (kein ARG), damit Dependabot (package-ecosystem: docker) es erkennt.
+# Kein "# syntax="-Header: es wird nur das im BuildKit eingebaute Dockerfile-Frontend genutzt (kein Nachladen).
+# Tag muss zu .nvmrc passen – erzwungen durch scripts/check-pins.sh (CI).
 
 # ---------- Build-Stage: kompiliert TypeScript, enthält Dev-Abhängigkeiten ----------
-FROM ${NODE_IMAGE} AS build
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # npm ci: installiert exakt den Lockfile-Stand inkl. Integritäts-Hashes; --ignore-scripts: keine install-Hooks fremder Pakete
@@ -14,7 +14,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev --ignore-scripts
 
 # ---------- Runtime-Stage: nur was zur Laufzeit nötig ist ----------
-FROM ${NODE_IMAGE} AS runtime
+FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="pizza-shop" \
       org.opencontainers.image.description="Pizza-Webshop (Security-by-Design-Demo)" \
