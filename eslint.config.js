@@ -6,7 +6,8 @@ import security from 'eslint-plugin-security';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/', 'node_modules/', 'coverage/', 'docs/'] },
+  // tests/semgrep: absichtlich unsichere Fixtures für "semgrep --test" (kein ausgeführter Code)
+  { ignores: ['dist/', 'node_modules/', 'coverage/', 'docs/', 'tests/semgrep/'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   security.configs.recommended,

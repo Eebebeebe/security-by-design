@@ -10,3 +10,4 @@ logs/
 test-results/
 !docs/evidence/**/*.log
 sbom.cdx.json
+semgrep.sarif

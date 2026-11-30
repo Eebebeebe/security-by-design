@@ -21,6 +21,7 @@
     "healthcheck": "tsx src/tools/healthcheck.ts",
     "analyze-logs": "tsx src/tools/analyze-logs.ts",
     "test:report": "vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml && node scripts/junit-summary.mjs test-results/junit.xml > docs/evidence/testing/testbericht.md",
+    "sast": "sh scripts/sast.sh",
     "audit": "npm audit --audit-level=high",
     "lockfile:check": "node scripts/check-lockfile.mjs",
     "sbom": "npm sbom --sbom-format=cyclonedx --omit=dev > sbom.cdx.json",

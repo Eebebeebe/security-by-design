@@ -1,0 +1,41 @@
+Semgrep: Regeltests der eigenen Regeln + Positivtest der Taint-Regel (lokal, semgrep 1.186.0, 2026-11-29)
+Basis: Commit 2cdd21c + nicht committeter Arbeitsstand (Regeln/Fixtures wie im Repo).
+Im CI identisch über: sh scripts/sast.sh --inner (Job "SAST (Semgrep)"); lokal: npm run sast (gepinntes Image).
+
+1) Regeltests: jede ruleid-/ok-Annotation in tests/semgrep/ muss zutreffen
+$ semgrep --test --metrics=off --config .semgrep/project-rules.yml tests/semgrep/project-rules.ts
+4/4: ✓ All tests passed
+exit=0
+$ semgrep --test --metrics=off --config .semgrep/project-rules.yml tests/semgrep/project-rules.js
+1/1: ✓ All tests passed
+exit=0
+
+2) Gegenprobe: in einer Kopie eine ok-Annotation (parametrisierte Query) in ruleid umgedreht -> Regeltest scheitert
+$ semgrep --test --metrics=off --config .semgrep/project-rules.yml tests/semgrep/project-rules.ts
+3/4: 1 unit tests did not pass:
+	✖ pizza-sql-string-concat
+	missed lines: [61], incorrect lines: []
+	test file path: tests/semgrep/project-rules.ts
+exit=1
+
+3) Code des Branches demo/sast-sqli (Kopie von src/ mit der Änderung aus scripts/create-demo-branches.mjs:
+   Parameter term per String-Verkettung in this.pool.query<Product>(...))
+$ semgrep scan --metrics=off --config .semgrep/project-rules.yml --text --error src/services/productService.ts
+│ 1 Code Finding │
+└────────────────┘
+    src/services/productService.ts
+   ❯❯❱ semgrep.pizza-sql-string-concat
+          ❰❰ Blocking ❱❱
+          Nicht-konstanter Wert fließt in den SQL-Text von query() -> SQL-Injection-Gefahr. Werte immer als
+          Parameter ($1, $2, ...) im zweiten Argument übergeben.                                           
+           48┆ "SELECT * FROM products WHERE name = '" + term + "'",
+exit=1
+
+4) Echter Code: Scan wie im CI (Registry-Regeln + eigene Regeln; tests/semgrep ausgenommen)
+$ sh scripts/sast.sh --inner
+==> Semgrep-Regeltests (tests/semgrep/)
+4/4: ✓ All tests passed
+1/1: ✓ All tests passed
+==> Semgrep-Scan (Registry-Regeln + projektspezifische Regeln)
+Ran 214 rules on 62 files: 0 findings.
+exit=0
