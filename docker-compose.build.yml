@@ -1,0 +1,12 @@
+# Override für Variante B: App-Image lokal aus dem Quellcode bauen statt aus GHCR zu ziehen.
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# Das Ergebnis heißt immer pizza-shop:local (unabhängig von APP_IMAGE in .env), damit ein lokaler Build
+# nie unter dem GHCR-Namen eines Releases läuft. Basis-Image + Digest: siehe Dockerfile.
+services:
+  app:
+    image: pizza-shop:local # lokales Build-Ergebnis, wird nie gezogen (pull_policy: build)
+    pull_policy: build
+    build:
+      context: .
+      args:
+        VERSION: local
