@@ -9,18 +9,20 @@
 #         failfast     ungültige Eingabe ⇒ 400, unsichere Konfiguration ⇒ 78 (Folie 3, §2.1)
 #         sast         ESLint + Semgrep auf dem echten Code ⇒ 0 Befunde     (Folie 4, §2.3)
 #         positivtest  SQL-Injection in einer Wegwerf-Kopie ⇒ Semgrep rot   (Folie 4, §2.3)
+#         logs         Uptime + Fehlerquote aus den Logs, Alarm per Exit-Code (Folie 7, §4.4)
+#                      (frisches Log, Last, 15 s DB-Ausfall, dann analyze-logs; ca. 45 s)
 #
 # Voraussetzungen: Docker (Compose), Node + npm ci, curl, .env mit ADMIN_PASSWORD (Vorlage .env.example).
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
-ALL_PARTS=(build failfast sast positivtest)
+ALL_PARTS=(build failfast sast positivtest logs)
 PAUSE=1
 PARTS=()
 for arg in "$@"; do
   case "$arg" in
     --auto) PAUSE=0 ;;
-    -h | --help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h | --help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)
       if [[ " ${ALL_PARTS[*]} " == *" $arg "* ]]; then PARTS+=("$arg")
       else echo "Unbekannter Teil: $arg (verfügbar: ${ALL_PARTS[*]})" >&2; exit 64; fi ;;
@@ -132,6 +134,57 @@ part_positivtest() {
   local rc=$?
   grep -E 'pizza-|┆' "$TMP/pos.txt" | head -n 6 | indent
   check 1 "$rc" "Semgrep schlägt an (im CI wäre der Lauf rot) – das Repo selbst bleibt unverändert"
+  pause
+}
+
+# ---------------------------------------------------------------------------------------------------
+part_logs() {
+  part "Log-Auswertung: Uptime und Fehlerquote aus den Logs (Schutzkonzept §4.4)"
+  local c codes rc
+  step "Frisches Log: App neu starten, Heartbeat alle 5 s (im Betrieb 30 s)"
+  cmd "HEARTBEAT_INTERVAL_MS=5000 docker compose up -d --wait --force-recreate app"
+  HEARTBEAT_INTERVAL_MS=5000 "${COMPOSE[@]}" up -d --wait --force-recreate app >/dev/null 2>&1
+  check 0 "$?" "App läuft, jede Zeile im Log trägt event, time und instance"
+  sleep 5
+  step "Normaler Betrieb: 10 gültige und 5 ungültige Anfragen"
+  codes=""
+  for _ in $(seq 1 10); do codes+="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/api/products") "; done
+  for _ in $(seq 1 5); do
+    codes+="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -X POST "$BASE/api/orders" -d '{}') "
+  done
+  printf '    %s
+' "$codes"
+  pause
+  step "Störung: Datenbank 15 s weg – Kunden bekommen 500, der Heartbeat meldet unhealthy"
+  cmd "docker compose stop db"
+  docker compose stop db >/dev/null 2>&1
+  codes=""
+  for _ in 1 2 3; do
+    sleep 4
+    c="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/api/products")"; codes+="$c "
+  done
+  printf '    Anfragen während des Ausfalls: %s
+' "$codes"
+  sleep 3
+  cmd "docker compose start db"
+  docker compose start db >/dev/null 2>&1
+  for _ in $(seq 1 30); do ./scripts/healthcheck.sh "$BASE" >/dev/null 2>&1 && break; sleep 2; done
+  for _ in $(seq 1 5); do curl -sS -o /dev/null "$BASE/api/products"; done
+  sleep 6
+  ok "wieder HEALTHY"
+  pause
+
+  step "Auswertung genau dieses Logs: Verfügbarkeit, Uptime/Downtime, 5xx-Quote, Error-Events pro Stunde"
+  "${COMPOSE[@]}" logs --no-color --no-log-prefix app >"$TMP/app.log" 2>/dev/null
+  cmd "docker compose logs --no-log-prefix app > app.log"
+  cmd "npm run analyze-logs -- app.log"
+  npm run --silent analyze-logs -- "$TMP/app.log" 2>&1 | grep -vE '^$|^Requests und 5xx|^LOG_LEVEL' | indent
+  pause
+  step "Als Alarm (z.B. per Cron alle 15 min): Verfügbarkeit unter 99 % ⇒ Exit-Code 2"
+  cmd "npm run analyze-logs -- --min-availability 99 app.log"
+  npm run --silent analyze-logs -- --min-availability 99 "$TMP/app.log" 2>&1 >/dev/null | indent
+  rc=${PIPESTATUS[0]}
+  check 2 "$rc" "ALERT – ohne Ausfall wäre der Exit-Code 0"
   pause
 }
 
