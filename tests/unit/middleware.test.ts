@@ -18,6 +18,7 @@ import {
   sessionCookieOptions,
 } from '../../src/middleware/auth.js';
 import { errorHandler } from '../../src/middleware/errorHandler.js';
+import { loginKeyUsername } from '../../src/routes/admin.js';
 import type { AuthService } from '../../src/services/authService.js';
 
 const TOKEN = 'a'.repeat(43);
@@ -199,6 +200,34 @@ describe('errorHandler', () => {
     );
   });
 
+  it('Client-Fehler mit status/statusCode 4xx -> derselbe Status, generische Meldung', () => {
+    const uriError = Object.assign(new URIError("Failed to decode param '%E0%A4%A'"), {
+      status: 400,
+    });
+    const res = handle(uriError);
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error).toMatchObject({ code: 'MALFORMED_REQUEST', requestId: 'req-1' });
+    expect(JSON.stringify(res.body)).not.toMatch(/decode|%E0/);
+
+    expect(handle({ statusCode: 413 }).body.error.code).toBe('PAYLOAD_TOO_LARGE');
+    expect(handle({ type: 'charset.unsupported', status: 415 }).statusCode).toBe(415);
+    const other = handle(Object.assign(new Error('geheim'), { status: 405 }));
+    expect(other.statusCode).toBe(405);
+    expect(other.body.error.code).toBe('CLIENT_ERROR');
+    expect(JSON.stringify(other.body)).not.toContain('geheim');
+  });
+
+  it.each([
+    ['status 500', { type: 'stream.not.readable', status: 500 }],
+    ['status 399', { status: 399 }],
+    ['kein Integer', { status: 400.5 }],
+    ['Status als String', { status: '400' }],
+  ])('kein Client-Fehler (%s) -> generische 500', (_name, err) => {
+    const res = handle(err);
+    expect(res.statusCode).toBe(500);
+    expect(res.body.error.code).toBe('INTERNAL_ERROR');
+  });
+
   it('unerwarteter Fehler -> 500 ohne interne Details', () => {
     const res = handle(new Error('password authentication failed for user "pizza" at 10.0.0.5'));
     expect(res.statusCode).toBe(500);
@@ -217,5 +246,19 @@ describe('errorHandler', () => {
     const err = new Error('late');
     errorHandler(err, fakeReq(), res as unknown as Response, next);
     expect(next).toHaveBeenCalledWith(err);
+  });
+});
+
+describe('loginKeyUsername (Schlüssel für das Login-Rate-Limit)', () => {
+  it('normalisiert Leerzeichen, Groß-/Kleinschreibung und Unicode-Varianten', () => {
+    expect(loginKeyUsername({ username: '  Admin ' })).toBe('admin');
+    expect(loginKeyUsername({ username: 'ＡＤＭＩＮ' })).toBe('admin'); // Vollbreite -> NFKC
+  });
+
+  it('läuft vor der Validierung: fehlende/falsche Typen und überlange Werte sind abgesichert', () => {
+    expect(loginKeyUsername(undefined)).toBe('');
+    expect(loginKeyUsername({})).toBe('');
+    expect(loginKeyUsername({ username: ['admin'] })).toBe('');
+    expect(loginKeyUsername({ username: 'a'.repeat(1000) })).toHaveLength(64);
   });
 });

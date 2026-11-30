@@ -5,6 +5,7 @@ import {
   createOrderBody,
   createProductBody,
   idParam,
+  loginBody,
   orderStatusBody,
   orderTokenHeader,
   parse,
@@ -156,6 +157,17 @@ describe('Admin-Schemas', () => {
     rejects(stockBody, { mode: 'set', value: -1 });
     rejects(stockBody, { mode: 'multiply', value: 2 });
     rejects(stockBody, { mode: 'set' });
+  });
+
+  it('loginBody: Benutzername ohne Steuerzeichen (wird bei Fehlversuchen geloggt)', () => {
+    expect(ok(loginBody, { username: ' admin ', password: 'x' })).toEqual({
+      username: 'admin',
+      password: 'x',
+    });
+    rejects(loginBody, { username: 'admin\n{"level":"fatal"}', password: 'x' });
+    rejects(loginBody, { username: 'admin\u0000', password: 'x' });
+    rejects(loginBody, { username: 'a'.repeat(41), password: 'x' });
+    rejects(loginBody, { username: '   ', password: 'x' });
   });
 
   it('orderStatusBody kennt nur definierte Status', () => {
