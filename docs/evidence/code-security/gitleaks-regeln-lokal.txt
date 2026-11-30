@@ -1,0 +1,68 @@
+gitleaks: eigene Regeln (.gitleaks.toml) – Positivtest + Historie (lokal, gitleaks 8.30.1, 2026-11-29)
+Binary: offizielles Release gitleaks_8.30.1_linux_x64.tar.gz, sha256 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+(geprüft mit sha256sum -c gegen gitleaks_8.30.1_checksums.txt; gleiche Version wie das CI-Image).
+Basis: Commit 2cdd21c + nicht committeter Arbeitsstand. Werte unten als <pw> gekürzt und ohne
+Finding-/Secret-Zeilen, damit diese Datei selbst keinen Fund auslöst (alle Werte waren zufällig erzeugt).
+
+1) Positivtest: temporäres Verzeichnis mit erfundenen Secrets (danach gelöscht)
+--- deploy/prod.env
+  | DATABASE_URL=postgres://pizza:<pw>@db:5432/pizza
+  | DB_PASSWORD=<pw>
+--- docker-compose.yml
+  | services:
+  |   app:
+  |     environment:
+  |       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-<pw>}
+  |       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?fehlt}
+  |       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/pizza
+--- tests/a.test.ts
+  | const cfg = { ADMIN_PASSWORD: 'test-…' }; // Testwert unter tests/ -> erlaubt
+  | const leak = { adminPassword: '<pw>' }; // echtes Passwort in Tests -> Fund
+--- app.ts
+  | const ok = { ADMIN_PASSWORD: 'test-…' }; // Präfix test- außerhalb tests/ -> Fund
+$ gitleaks dir --config .gitleaks.toml --redact --no-banner -v .
+RuleID:      pizza-postgres-url-password
+File:        deploy/prod.env
+Line:        1
+RuleID:      pizza-password-env
+File:        deploy/prod.env
+Line:        2
+RuleID:      pizza-password-env
+File:        docker-compose.yml
+Line:        4
+RuleID:      pizza-admin-password
+File:        app.ts
+Line:        1
+RuleID:      pizza-admin-password
+File:        tests/a.test.ts
+Line:        2
+INF scanned ~599 bytes (599 bytes) in 5.73ms
+WRN leaks found: 5
+exit=1
+
+2) Arbeitsstand des Repos (alle Dateien, keine Funde: Platzhalter, ${VAR:?…}, Testwerte unter tests/)
+$ gitleaks dir --config .gitleaks.toml --redact --no-banner .
+INF scanned ~420559 bytes (420.56 KB) in 31.7ms
+INF no leaks found
+exit=0
+
+3) Gesamte Git-Historie wie im CI (alle Branches), mit .gitleaksignore
+$ gitleaks git --config .gitleaks.toml --redact --no-banner .
+INF 16 commits scanned.
+INF scanned ~467267 bytes (467.27 KB) in 137ms
+INF no leaks found
+exit=0
+
+4) Gegenprobe Historie OHNE .gitleaksignore: genau die drei dort dokumentierten Testwerte aus Commit 9bf4230
+$ gitleaks git --config .gitleaks.toml --gitleaks-ignore-path <leeres Verzeichnis> --redact --no-banner -v <Klon>
+RuleID:      pizza-admin-password
+File:        README.md
+Line:        83
+RuleID:      pizza-admin-password
+File:        tests/unit/config.test.ts
+Line:        6
+RuleID:      pizza-admin-password
+File:        tests/unit/config.test.ts
+Line:        23
+WRN leaks found: 3
+exit=1
