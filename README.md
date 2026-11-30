@@ -264,7 +264,7 @@ npm run analyze-logs -- logs/app.log --until last               # archiviertes L
 ```
 
 Ergebnis: Verfügbarkeit in %, Uptime/Downtime, Heartbeat-Lücken (Prozess weg), Neustarts/Instanzen, Anzahl Requests, 5xx-Quote (ohne Health-Probes, die separat gezählt werden), Error-Events gesamt und pro Stunde, häufigste Fehler. Ausgewertet wird bis `--until` (Default: jetzt) – kommt nach dem letzten Heartbeat nichts mehr, zählt diese Zeit als Ausfall. Ungültige Optionen ⇒ Exit 64.
-Beispiel: [docs/evidence/logging/demo-outage-analyse.md](docs/evidence/logging/demo-outage-analyse.md), reproduzierbar mit `./scripts/demo-outage.sh` (Compose: Fehl-Logins + Rate-Limit, Audit, DB-Ausfall, App-Kill + Neustart).
+Beispiel: [docs/evidence/logging/demo-outage-analyse.md](docs/evidence/logging/demo-outage-analyse.md), reproduzierbar mit `./scripts/demo-outage.sh` (Compose: Fehl-Logins + Rate-Limit, Audit, DB-Ausfall, App-Kill + Neustart). Live-Demo aller Maßnahmen (Fail Fast, Header/CSRF/Rate-Limit, alle Scanner mit Positivtests, Logs, Health, Auswertung, Supply Chain, Tests) ohne Nachweise zu überschreiben: `./scripts/praesentation.sh [teil …]` (`--list`, `--auto`).
 
 ### Troubleshooting (UNHEALTHY beheben)
 
@@ -295,7 +295,8 @@ src/
 db/migrations/         SQL-Schema mit DB-Constraints
 public/                Frontend (Vanilla JS, kein innerHTML, strikte CSP)
 tests/                 unit/ (ohne DB), integration/ (Postgres), semgrep/ (Fixtures für die eigenen Semgrep-Regeln)
-scripts/               build.sh, release-assets.sh, sast.sh, healthcheck.sh/.ps1, create-demo-branches.mjs, junit-summary.mjs, test-report.mjs
+scripts/               build.sh, release-assets.sh, sast.sh, healthcheck.sh/.ps1, create-demo-branches.mjs, junit-summary.mjs, test-report.mjs,
+                       demo-outage.sh (Nachweise), praesentation.sh (Live-Demo)
 .semgrep/              projektspezifische SAST-Regeln (getestet per semgrep --test)
 .github/               Workflows, Dependabot
 docs/                  Schutzkonzept, Datenfluss, Nachweise

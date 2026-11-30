@@ -13,6 +13,7 @@
 #   APP_IMAGE=pizza-shop:local ./scripts/demo-outage.sh     (lokal gebautes Image)
 #
 # Achtung: erstellt den App-Container neu (frisches Container-Log) und lässt die App am Ende laufen.
+# Überschreibt die Nachweise unter docs/evidence/logging/. Für die Live-Präsentation: scripts/praesentation.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
