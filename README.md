@@ -36,6 +36,7 @@ Ein kleiner Pizza-Webshop (Web-API + Website + PostgreSQL), an dem **DevSecOps- 
 - **Bestandskontrolle:** Bestand setzen oder relativ anpassen (z.B. +10 nach Lieferung). Bestand kann nie negativ werden.
 - **Bestellungen:** Liste mit Kundendaten, Statuswechsel nach festem Ablauf; Stornierung bucht den Bestand automatisch zurück.
 - Jede Admin-Aktion erzeugt einen Audit-Log-Eintrag (wer, was, vorher/nachher).
+- **Logs:** Auszug aus der Logdatei des Containers, getrennt nach **Sicherheit**, **Fehler**, **Status** (z.B. Heartbeats) und **Anfragen** (siehe [Logs](#logs)). Das vollständige Log bleibt unverändert unter `docker compose logs -f app`.
 
 ### API (Auszug)
 
@@ -49,6 +50,7 @@ Ein kleiner Pizza-Webshop (Web-API + Website + PostgreSQL), an dem **DevSecOps- 
 | GET/POST/PATCH | `/api/admin/products[/:id]` | Sortiment | Admin-Session |
 | PATCH | `/api/admin/products/:id/stock` | Bestand | Admin-Session |
 | GET / PATCH | `/api/admin/orders[/:id/status]` | Bestellungen (GET liefert Kundendaten) | Admin-Session |
+| GET | `/api/admin/logs?limit=` | Logs nach Kategorien (`status`, `security`, `error`, `request`), neueste zuerst | Admin-Session |
 | GET | `/api/admin/me` | angemeldeter Admin (Session prüfen) | Admin-Session |
 | GET | `/healthz` · `/readyz` | Liveness / Readiness | öffentlich |
 
@@ -227,6 +229,17 @@ Die App schreibt **eine JSON-Zeile pro Ereignis** auf STDOUT (und optional in `L
 | `health.heartbeat` | alle 30 s: healthy/unhealthy + Checks; unhealthy mit Fehlercode `reason` (z.B. `ECONNREFUSED`, `TIMEOUT`, `28P01`, `MIGRATIONS_PENDING`) |
 | `app.error.handled` / `app.error.unhandled` | erwartete / unerwartete Fehler (mit requestId) |
 | `app.started`, `app.stopping`, `app.stopped`, `app.crash`, `app.config.invalid` | Lebenszyklus |
+
+**Im Admin-Panel (Tab „Logs“)** zeigt die App das Ende von `LOG_FILE` (höchstens die letzten 2 MiB) in vier Listen, neueste zuerst ([`src/services/logService.ts`](src/services/logService.ts)):
+
+| Liste | Einträge |
+|---|---|
+| Sicherheit | `admin.*` (Logins, Logout, Rate-Limit), `audit`, abgewiesene Anfragen mit 401/403/429 |
+| Fehler | alles ab Level `error` (z.B. `app.crash`, `app.error.unhandled`, `db.pool.error`, 5xx) |
+| Status | `health.heartbeat` (auch unhealthy), `app.started`/`stopping`/`stopped`, `db.migration.applied`, Health-Probes |
+| Anfragen | übrige Requests und Fachereignisse (z.B. `order.created`, Validierungsfehler) |
+
+Die Ansicht liest nur; STDOUT und damit `docker compose logs -f app` bleiben vollständig. Ohne `LOG_FILE` zeigt der Tab einen Hinweis statt Einträgen.
 
 Jede Zeile trägt `instance` (zufällige ID je Prozessstart), damit Neustarts und mehrere Instanzen unterscheidbar sind. Personenbezogen sind nur die Client-IP (`http.request`) und Benutzernamen (Admin; bei `admin.login.failed` der eingegebene Name) – bewusst, zur Erkennung von Brute Force und für das Audit; begrenzt wird die Aufbewahrung durch die Rotation unten. Passwörter, Tokens, Cookies und Telefonnummern werden automatisch geschwärzt (`[REDACTED]`). Fehlerobjekte werden nur mit erlaubten Feldern geloggt (`type`, `message`, `stack`, `code`, pg-`severity`/`routine`, …) – z.B. nie der pg-Client samt Zugangsdaten.
 

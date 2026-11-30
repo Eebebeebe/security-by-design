@@ -63,6 +63,7 @@ const fail = (err) =>
 
 // ---------- Login ----------
 function showLogin(message = '') {
+  setLogAutoRefresh(false);
   $('login-view').hidden = false;
   $('admin-view').hidden = true;
   $('logout').hidden = true;
@@ -289,15 +290,110 @@ async function changeStatus(order, status) {
 }
 $('order-filter').addEventListener('change', loadOrders);
 
+// ---------- Logs ----------
+// Reihenfolge und Beschriftung der Listen; die Zuordnung der Einträge macht der Server.
+const LOG_LISTS = [
+  { key: 'security', title: 'Sicherheit', hint: 'Anmeldungen, Audit, abgewiesene Zugriffe' },
+  { key: 'error', title: 'Fehler', hint: 'Abstürze, unerwartete Fehler, 5xx' },
+  { key: 'status', title: 'Status', hint: 'Heartbeats, Start/Stopp, Migrationen' },
+  { key: 'request', title: 'Anfragen', hint: 'Requests und Bestellungen' },
+];
+let logTimer = null;
+
+async function loadLogs() {
+  try {
+    const data = await api(`/api/admin/logs?limit=${encodeURIComponent($('log-limit').value)}`);
+    if (!data.available) {
+      $('log-info').textContent = `Keine Logdatei verfügbar: ${data.reason}`;
+      $('log-lists').replaceChildren();
+      return;
+    }
+    $('log-info').textContent =
+      `${data.lines.parsed} Einträge gelesen` +
+      (data.lines.unparsed ? `, ${data.lines.unparsed} nicht lesbar` : '') +
+      (data.truncated ? ' (nur das Ende der Datei)' : '') +
+      ` · Stand ${new Date().toLocaleTimeString('de-DE')}`;
+    $('log-lists').replaceChildren(
+      ...LOG_LISTS.map((list) =>
+        logSection(list, data.categories[list.key], data.counts[list.key]),
+      ),
+    );
+  } catch (err) {
+    fail(err);
+  }
+}
+
+function logSection(list, entries, count) {
+  const shown = entries.length < count ? `${entries.length} von ${count}` : String(count);
+  return el(
+    'section',
+    { class: `log-list log-${list.key}` },
+    el('h2', {}, `${list.title} `, el('span', { class: 'log-count' }, shown)),
+    el('p', { class: 'muted small' }, list.hint),
+    el(
+      'table',
+      { class: 'table log-table' },
+      el(
+        'thead',
+        {},
+        el(
+          'tr',
+          {},
+          el('th', {}, 'Zeit'),
+          el('th', {}, 'Level'),
+          el('th', {}, 'Event'),
+          el('th', {}, 'Meldung'),
+          el('th', {}, 'Details'),
+        ),
+      ),
+      el(
+        'tbody',
+        {},
+        ...(entries.length
+          ? entries.map(logRow)
+          : [el('tr', {}, el('td', { colspan: '5', class: 'muted' }, 'Keine Einträge.'))]),
+      ),
+    ),
+  );
+}
+
+function logRow(entry) {
+  const details = Object.keys(entry.details).length ? JSON.stringify(entry.details) : '';
+  return el(
+    'tr',
+    { class: `level-${entry.level || 'unknown'}` },
+    el('td', { class: 'nowrap' }, entry.time ? new Date(entry.time).toLocaleString('de-DE') : '–'),
+    el('td', {}, el('span', { class: 'level' }, entry.level || '–')),
+    el('td', {}, el('code', {}, entry.event || '–')),
+    el(
+      'td',
+      {},
+      entry.msg || '',
+      entry.requestId ? el('small', { class: 'muted block' }, entry.requestId) : '',
+    ),
+    el('td', { class: 'log-details' }, details ? el('code', {}, details) : ''),
+  );
+}
+
+function setLogAutoRefresh(on) {
+  clearInterval(logTimer);
+  logTimer = on ? setInterval(loadLogs, 10_000) : null;
+}
+$('log-refresh').addEventListener('click', loadLogs);
+$('log-limit').addEventListener('change', loadLogs);
+$('log-auto').addEventListener('change', (e) => setLogAutoRefresh(e.target.checked));
+
 // ---------- Tabs & Start ----------
+const TABS = { products: loadProducts, orders: loadOrders, logs: loadLogs };
 for (const tab of document.querySelectorAll('.tab')) {
   tab.addEventListener('click', () => {
+    const name = tab.dataset.tab;
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t === tab));
-    $('tab-products').hidden = tab.dataset.tab !== 'products';
-    $('tab-orders').hidden = tab.dataset.tab !== 'orders';
+    for (const key of Object.keys(TABS)) $(`tab-${key}`).hidden = key !== name;
     $('admin-msg').textContent = '';
-    if (tab.dataset.tab === 'orders') loadOrders();
-    else loadProducts();
+    // Auto-Aktualisierung nur, solange der Log-Tab offen ist.
+    setLogAutoRefresh(name === 'logs' && $('log-auto').checked);
+    (TABS[name] || loadProducts)();
   });
 }
 

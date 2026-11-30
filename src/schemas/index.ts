@@ -106,6 +106,11 @@ export const adminOrdersQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 
+/** Log-Ansicht im Admin-Panel: Einträge je Kategorie (neueste zuerst). */
+export const adminLogsQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
 /** Parst Eingaben oder wirft einen ValidationError ohne die Eingabewerte zu spiegeln. */
 export function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
   const result = schema.safeParse(input);

@@ -11,6 +11,7 @@ import { requestLogger } from './middleware/requestLogger.js';
 import { adminRouter } from './routes/admin.js';
 import { shopRouter } from './routes/shop.js';
 import { AuthService } from './services/authService.js';
+import { LogService } from './services/logService.js';
 import { OrderService } from './services/orderService.js';
 import { ProductService } from './services/productService.js';
 
@@ -94,6 +95,7 @@ export function createApp({ config, pool, log, health }: AppDeps): AppContext {
       auth,
       products,
       orders,
+      logs: new LogService(config.LOG_FILE),
       cookieSecure: config.COOKIE_SECURE,
       sessionTtlMinutes: config.SESSION_TTL_MINUTES,
       loginRateLimit: config.LOGIN_RATE_LIMIT,
