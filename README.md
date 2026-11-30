@@ -73,7 +73,7 @@ cp .env.example .env
 # APP_IMAGE ist in .env.example auf ein Release (Tag + Digest) gesetzt; für ein neueres Release
 # die Zeile "APP_IMAGE=…:vX-build.N@sha256:…" aus dessen Release-Notizen übernehmen.
 docker compose up -d
-./scripts/healthcheck.sh          # -> HEALTHY
+./scripts/healthcheck.sh          # -> HEALTHY   (Windows: .\scripts\healthcheck.ps1)
 ```
 
 Unter Windows ohne `openssl` erzeugen diese PowerShell-Befehle gleichwertige Zufallswerte (24 Byte, PowerShell 5.1 und 7):
