@@ -17,6 +17,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
+    "test:coverage": "vitest run --coverage",
     "migrate": "tsx src/db/migrate.ts",
     "healthcheck": "tsx src/tools/healthcheck.ts",
     "analyze-logs": "tsx src/tools/analyze-logs.ts",
