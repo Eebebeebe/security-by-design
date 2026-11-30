@@ -1,6 +1,10 @@
-# Automatische Abhängigkeits-Updates (Build & Supply Chain, Kriterium 4).
+# Automatische Abhängigkeits-Updates (Build & Supply Chain, Kriterium 3.4).
 # Dependabot öffnet PRs; diese durchlaufen alle CI-/Security-Gates, bevor sie gemerged werden.
 # On-demand: GitHub -> Insights -> Dependency graph -> Dependabot -> "Check for updates".
+# Nicht abgedeckt: Images in den Workflows (Postgres-Service, Semgrep, gitleaks, BuildKit) -> von Hand,
+# scripts/check-pins.sh hält CI-Postgres = Compose-Postgres und .nvmrc = Dockerfile-Node.
+# Abweichungen vom Standard: Gruppierung (npm-Dev, Actions), Ökosystem docker-compose, ignore-Regeln für
+# Major-Versionen, die einen geplanten Umstieg brauchen (Begründung jeweils am Eintrag).
 version: 2
 updates:
   - package-ecosystem: npm
@@ -12,21 +16,37 @@ updates:
       dev-dependencies:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      # TypeScript-Major erst, wenn typescript-eslint ihn unterstützt (Peer-Bereich, aktuell <6.1.0) – vgl. PR #6 (TS 7, CI rot)
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # Typen folgen der Laufzeit (Node 24 laut Dockerfile/.nvmrc); Major nur zusammen mit dem Node-Image – vgl. PR #2
+      - dependency-name: '@types/node'
+        update-types: [version-update:semver-major]
     labels: [dependencies]
 
-  - package-ecosystem: docker # Basis-Image im Dockerfile (Tag + Digest)
+  - package-ecosystem: docker # Basis-Image im Dockerfile (FROM node:<tag>@sha256:…, als Literal)
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: weekly, day: monday }
+    ignore:
+      # Node-Major = Laufzeitwechsel (nur LTS); von Hand zusammen mit .nvmrc, engines und @types/node
+      - dependency-name: node
+        update-types: [version-update:semver-major]
     labels: [dependencies]
 
   - package-ecosystem: docker-compose # Postgres-Image in docker-compose.yml
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: weekly, day: monday }
+    ignore:
+      # Postgres-Major ändert das Datenformat (pg_upgrade/Dump nötig, ab 18 auch PGDATA-Pfad im Image)
+      # -> geplante Migration statt Bump; Minor/Patch kommen weiter. Vgl. PR #10 (19.0)
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
     labels: [dependencies]
 
   - package-ecosystem: github-actions # gepinnte Action-SHAs
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: weekly, day: monday }
     groups:
       actions:
         patterns: ['*']
