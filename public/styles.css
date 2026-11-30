@@ -391,6 +391,70 @@ input.num {
   margin-bottom: 0.8rem;
 }
 
+/* ---------- Admin: Logs ---------- */
+.log-toolbar {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.log-toolbar .inline-label {
+  margin-bottom: 0;
+}
+.log-lists {
+  display: grid;
+  gap: 1.5rem;
+}
+.log-list h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.log-list > p {
+  margin: 0 0 0.5rem;
+}
+.log-count {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #f3ebe3;
+  color: var(--muted);
+}
+.log-security h2 {
+  color: var(--accent-dark);
+}
+.log-table td {
+  font-size: 0.85rem;
+  vertical-align: top;
+}
+.log-table .nowrap {
+  white-space: nowrap;
+}
+.log-table .block {
+  display: block;
+}
+.log-details code {
+  display: block;
+  max-height: 6rem;
+  overflow: auto;
+  font-size: 0.75rem;
+}
+.level {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.level-warn .level {
+  color: var(--warn);
+}
+.level-error .level,
+.level-fatal .level {
+  color: var(--accent);
+}
+
 @media (max-width: 860px) {
   .layout {
     grid-template-columns: 1fr;
