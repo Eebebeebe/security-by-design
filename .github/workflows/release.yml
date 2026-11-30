@@ -1,7 +1,12 @@
-# Release: Jeder Merge/Push auf main
-#   1. durchläuft alle CI- und Security-Gates (wiederverwendete Workflows)
-#   2. baut das Docker-Image, scannt es (Trivy) und veröffentlicht es erst DANN in GHCR
-#   3. erzeugt eine SBOM (CycloneDX) und hängt SBOM + Scan-Report an ein GitHub-Release
+# Release: Jeder Merge/Push auf main (workflow_dispatch nur auf main wirksam, siehe "if:")
+#   1. durchläuft alle CI- und Security-Gates (wiederverwendete Workflows, inkl. Trivy auf dem CI-Image)
+#   2. build:   baut das Image, startet es mit Postgres (Smoke-Test: HEALTHY) und pusht es erst DANN,
+#               zunächst nur mit dem unveränderlichen sha-Tag
+#   3. scan:    Trivy prüft genau den gepushten Digest; SBOM (CycloneDX) aus demselben Digest
+#   4. promote: erst nach bestandenem Scan bekommt der Digest die Tags vX-build.N und latest
+#   5. release: GitHub-Release mit SBOM, Scan-Report und Installationsdateien (Compose + env.example,
+#               APP_IMAGE fest auf Tag + Digest) -> ohne git clone installierbar (privates Package: docker login)
+# Least Privilege: Default ohne Rechte; jeder Job bekommt nur, was er braucht.
 name: Release
 
 on:
@@ -9,8 +14,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release
@@ -19,21 +23,28 @@ concurrency:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
   security:
     uses: ./.github/workflows/security.yml
     permissions:
       contents: read
       security-events: write
-      pull-requests: read # Obergrenze für den gitleaks-Job im aufgerufenen Workflow
 
-  publish:
-    name: Build, Scan & Publish
+  build:
+    name: Build, Smoke-Test & Push (sha-Tag)
     needs: [ci, security]
+    # Nur main veröffentlicht (ein manueller Lauf auf einem demo/*-Branch darf nie ein Image/Release erzeugen)
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
-      contents: write # GitHub-Release anlegen
+      contents: read
       packages: write # Image nach ghcr.io pushen
+    outputs:
+      image_name: ${{ steps.version.outputs.image }}
+      tag: ${{ steps.version.outputs.tag }}
+      digest: ${{ steps.push.outputs.digest }}
     env:
       REGISTRY: ghcr.io
     steps:
@@ -47,12 +58,51 @@ jobs:
           OWNER: ${{ github.repository_owner }}
         run: |
           pkg=$(node -p "require('./package.json').version")
-          echo "version=${pkg}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${pkg}-build.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-          # Image-Referenzen müssen klein geschrieben sein (Owner "Eebebeebe" -> "eebebeebe").
-          echo "image=${REGISTRY}/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/pizza-shop" >> "$GITHUB_OUTPUT"
+          {
+            echo "tag=v${pkg}-build.${GITHUB_RUN_NUMBER}"
+            # Image-Referenzen müssen klein geschrieben sein (Owner "Eebebeebe" -> "eebebeebe").
+            echo "image=${REGISTRY}/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/pizza-shop"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # BuildKit-Image gepinnt (wie in ci.yml); Update manuell
+          driver-opts: image=moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+
+      - name: Image bauen (lokal, noch nicht veröffentlichen)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: pizza-shop:candidate
+          build-args: VERSION=${{ steps.version.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-Test – Image startet mit Postgres und meldet HEALTHY (vor dem Push)
+        env:
+          APP_IMAGE: pizza-shop:candidate # Shell-Variable hat Vorrang vor .env
+        run: |
+          # Wegwerf-.env mit Zufallspasswörtern (bestehen die Stärkeprüfung der App); .dockerignore schließt sie aus
+          umask 077
+          {
+            echo "POSTGRES_USER=pizza"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "POSTGRES_DB=pizza"
+            echo "ADMIN_PASSWORD=$(openssl rand -base64 24)"
+          } > .env
+          docker compose up -d --wait --wait-timeout 180
+          bash scripts/healthcheck.sh
+
+      - name: Smoke-Test – Container-Logs bei Fehler
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Smoke-Test aufräumen
+        if: always()
+        run: |
+          docker compose down -v || true
+          rm -f .env
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -66,31 +116,8 @@ jobs:
           images: ${{ steps.version.outputs.image }}
           tags: |
             type=sha,format=long
-            type=raw,value=${{ steps.version.outputs.tag }}
-            type=raw,value=latest
 
-      - name: Image bauen (noch nicht veröffentlichen)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          load: true
-          tags: pizza-shop:candidate
-          build-args: VERSION=${{ steps.version.outputs.tag }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Trivy-Gate – nur saubere Images werden veröffentlicht
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: pizza-shop:candidate
-          scanners: vuln,secret,misconfig
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: '1'
-          format: table
-          output: trivy-report.txt
-
-      - name: Image veröffentlichen (GHCR) inkl. Provenance-Attestation
+      - name: Image pushen (nur sha-Tag) inkl. Provenance-Attestation
         id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -103,48 +130,166 @@ jobs:
           provenance: mode=max
           sbom: true
 
-      - name: SBOM erzeugen (CycloneDX, aus dem veröffentlichten Image)
+  scan:
+    name: Trivy + SBOM (gepushter Digest)
+    needs: [build]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # setup-trivy (in trivy-action) checkt das Trivy-Repo per Token aus
+      packages: read # privates Package lesen (Trivy, Syft)
+    env:
+      REF: ${{ needs.build.outputs.image_name }}@${{ needs.build.outputs.digest }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trivy-Gate – genau der gepushte Digest (HIGH/CRITICAL mit Fix => kein Release)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: remote # aus der Registry lesen, nicht aus einem lokalen Docker-Image
+        with:
+          image-ref: ${{ env.REF }}
+          version: v0.70.0 # Trivy-Binary explizit gepinnt (wie in ci.yml)
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+          output: trivy-report.txt
+
+      - name: Digest in den Scan-Report schreiben
+        if: always()
+        run: |
+          if [ -f trivy-report.txt ]; then
+            { echo "Image: ${REF}"; echo "Commit: ${GITHUB_SHA}"; echo; cat trivy-report.txt; } > report.tmp
+            mv report.tmp trivy-report.txt
+          fi
+
+      - name: SBOM erzeugen (CycloneDX, aus dem gepushten Digest)
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
-          image: ${{ steps.version.outputs.image }}@${{ steps.push.outputs.digest }}
+          image: ${{ needs.build.outputs.image_name }}@${{ needs.build.outputs.digest }}
+          syft-version: v1.54.0 # Syft explizit gepinnt (sonst Default der Action)
           # Package ist privat -> Syft braucht Lesezugriff auf die Registry
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}
           format: cyclonedx-json
           output-file: sbom.cdx.json
-          upload-artifact: true
+          upload-artifact: false
           upload-release-assets: false
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: release-reports
+          path: |
+            trivy-report.txt
+            sbom.cdx.json
+          if-no-files-found: ignore
+          retention-days: 90
+
+  promote:
+    name: Tags vX-build.N + latest setzen
+    needs: [build, scan]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write # Tags im Package setzen
+    env:
+      IMAGE: ${{ needs.build.outputs.image_name }}
+      TAG: ${{ needs.build.outputs.tag }}
+      DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Gescannten Digest taggen (kein neuer Build)
+        run: |
+          docker buildx imagetools create --tag "${IMAGE}:${TAG}" --tag "${IMAGE}:latest" "${IMAGE}@${DIGEST}"
+          # Beide Tags müssen auf exakt den gescannten Digest zeigen
+          for t in "$TAG" latest; do
+            got="$(docker buildx imagetools inspect "${IMAGE}:${t}" --format '{{json .Manifest}}' | jq -r .digest)"
+            echo "${IMAGE}:${t} -> ${got}"
+            test "$got" = "$DIGEST"
+          done
+
+  release:
+    name: GitHub-Release
+    needs: [build, promote]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # GitHub-Release anlegen
+    env:
+      IMAGE: ${{ needs.build.outputs.image_name }}
+      TAG: ${{ needs.build.outputs.tag }}
+      DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-reports
+
+      - name: Installationsdateien (Compose + env.example mit Tag + Digest)
+        run: bash scripts/release-assets.sh "${IMAGE}:${TAG}@${DIGEST}" release-assets
 
       - name: Release-Notizen
         env:
-          IMAGE: ${{ steps.version.outputs.image }}
-          DIGEST: ${{ steps.push.outputs.digest }}
-          TAG: ${{ steps.version.outputs.tag }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
-          image_lc="$IMAGE"
+          dl="${REPO_URL}/releases/download/${TAG}"
           {
-            echo "## Docker-Image"
+            echo "## Installation (ohne git clone)"
             echo
             echo '```bash'
-            echo "docker pull ${image_lc}:${TAG}"
-            echo "# exakt (unveränderlich):"
-            echo "docker pull ${image_lc}@${DIGEST}"
+            echo "# Nur nötig, solange das GHCR-Package nicht öffentlich ist (Token mit read:packages):"
+            echo "# docker login ghcr.io"
+            echo "curl -fLO ${dl}/docker-compose.yml"
+            echo "curl -fL -o .env ${dl}/env.example"
+            echo "# .env bearbeiten: POSTGRES_PASSWORD und ADMIN_PASSWORD setzen (siehe README -> Konfiguration)"
+            echo "docker compose up -d --wait"
+            echo "docker compose exec app node dist/tools/healthcheck.js   # -> HEALTHY"
+            echo '```'
+            echo
+            echo "## Docker-Image"
+            echo
+            echo "Tag + Digest (unveränderlich), in \`docker-compose.yml\` und \`env.example\` bereits eingetragen:"
+            echo
+            echo '```text'
+            echo "APP_IMAGE=${IMAGE}:${TAG}@${DIGEST}"
             echo '```'
             echo
             echo "Commit: \`${GITHUB_SHA}\`  "
-            echo "Digest: \`${DIGEST}\`"
+            echo "Digest: \`${DIGEST}\` (vor dem Push: Smoke-Test HEALTHY; nach dem Push: Trivy-Scan genau dieses Digests)"
             echo
-            echo "Anhänge: \`sbom.cdx.json\` (CycloneDX-SBOM), \`trivy-report.txt\` (Image-Scan)."
-            echo "Installation: siehe README → Installation."
+            echo "Anhänge: \`docker-compose.yml\`, \`env.example\` (Installation), \`sbom.cdx.json\` (CycloneDX-SBOM), \`trivy-report.txt\` (Image-Scan)."
+            echo "Dokumentation: ${REPO_URL}/blob/${GITHUB_SHA}/README.md#installation"
           } > release-notes.md
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: GitHub-Release anlegen
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: ${{ steps.version.outputs.tag }}
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           body_path: release-notes.md
+          fail_on_unmatched_files: true
           files: |
             sbom.cdx.json
             trivy-report.txt
+            release-assets/docker-compose.yml
+            release-assets/env.example
