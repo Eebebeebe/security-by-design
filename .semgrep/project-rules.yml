@@ -3,21 +3,58 @@
 rules:
   - id: pizza-sql-string-concat
     message: >-
-      SQL-Query wird per String-Verkettung gebaut -> SQL-Injection-Gefahr.
-      Werte immer als Parameter ($1, $2, ...) übergeben.
+      Nicht-konstanter Wert fließt in den SQL-Text von query() -> SQL-Injection-Gefahr.
+      Werte immer als Parameter ($1, $2, ...) im zweiten Argument übergeben.
     severity: ERROR
     languages: [typescript, javascript]
     metadata:
       cwe: 'CWE-89: SQL Injection'
       owasp: 'A03:2021 - Injection'
-    pattern-either:
-      - pattern: $DB.query($A + $B, ...)
-      - pattern: $DB.query(`...${$REQ.body.$X}...`, ...)
-      - pattern: $DB.query(`...${$REQ.query.$X}...`, ...)
-      - pattern: $DB.query(`...${$REQ.params.$X}...`, ...)
-      - pattern: $DB.query(`...${$INPUT.$X}...`, ...)
+      fixtures: tests/semgrep/project-rules.ts
+    # Taint-Analyse statt Syntaxmuster: findet auch Zwischenvariablen, Template-Literale,
+    # String-Methoden und das Config-Objekt { text: ... }, egal wie die Variable heißt.
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          # HTTP-Eingaben (Express)
+          - pattern: $REQ.body
+          - pattern: $REQ.query
+          - pattern: $REQ.params
+          - pattern: $REQ.headers
+          - pattern: $REQ.cookies
+          - pattern: $REQ.get(...)
+          # Funktionsparameter: Services bekommen die Eingaben als Argument (z.B. searchUnsafe(term))
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: function $F(..., $P, ...) { ... }
+                  - pattern-inside: ($$P1, $P, $$P2) => { ... }
+                  - pattern-inside: ($$P1, $P, $$P2) => $BODY
+                  - pattern-inside: |
+                      class $C {
+                        ...
+                        $M(..., $P, ...) { ... }
+                        ...
+                      }
+              - focus-metavariable: $P
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($SQL, ...)
+              - pattern: '$DB.query({..., text: $SQL, ...}, ...)'
+              # "await x.query<Row>(...)" parst Semgrep nur mit Typargument im Muster
+              - pattern: await $DB.query<$T>($SQL, ...)
+              - pattern: 'await $DB.query<$T>({..., text: $SQL, ...}, ...)'
+          - focus-metavariable: $SQL
+    pattern-sanitizers:
+      - pattern-either:
+          # Zahlen und von pg korrekt maskierte Werte sind im SQL-Text unkritisch
+          - pattern: Number(...)
+          - pattern: parseInt(...)
+          - pattern: Math.trunc(...)
+          - pattern: $C.escapeLiteral(...)
+          - pattern: $C.escapeIdentifier(...)
     paths:
-      include: [src/]
+      include: [/src/, /tests/semgrep/]
 
   - id: pizza-error-details-to-client
     message: >-
@@ -27,13 +64,25 @@ rules:
     languages: [typescript, javascript]
     metadata:
       cwe: 'CWE-209: Information Exposure Through an Error Message'
-    pattern-either:
-      - pattern: '$RES.json({..., stack: $E.stack, ...})'
-      - pattern: $RES.send($E.stack)
-      - pattern: '$RES.json({..., error: $E.message, ...})'
-      - pattern: $RES.status($S).send($E.message)
+      fixtures: tests/semgrep/project-rules.ts
+    patterns:
+      # <... ...> sucht beliebig tief: auch verschachtelt ({ error: { message: err.message } }),
+      # in Template-Literalen oder Zwischenausdrücken.
+      - pattern-either:
+          - pattern: $RES.$SEND(..., <... $E.stack ...>, ...)
+          - pattern: $RES.$SEND(..., <... $E.message ...>, ...)
+      # Server-Logs auf stdout/stderr sind kein Client-Kanal
+      - pattern-not: process.$STREAM.$SEND(...)
+      - metavariable-regex:
+          metavariable: $SEND
+          regex: ^(json|send|end|write|jsonp)$
+      # Fehlerobjekte nach üblicher Namenskonvention (err, error, e, ex, cause, dbErr, ...)
+      - metavariable-regex:
+          metavariable: $E
+          # Semgrep verankert metavariable-regex am Anfang -> ".*err" für dbErr, pgError, ...
+          regex: (?i)^(e|ex|exc|cause|.*err.*)$
     paths:
-      include: [src/]
+      include: [/src/, /tests/semgrep/]
 
   - id: pizza-dom-xss-sink
     message: >-
@@ -48,7 +97,7 @@ rules:
       - pattern: $EL.insertAdjacentHTML(...)
       - pattern: document.write(...)
     paths:
-      include: [public/]
+      include: [/public/, /tests/semgrep/]
 
   - id: pizza-weak-randomness-for-tokens
     message: Math.random() ist nicht kryptographisch sicher. crypto.randomBytes verwenden.
@@ -58,7 +107,7 @@ rules:
       cwe: 'CWE-338: Use of Cryptographically Weak PRNG'
     pattern: Math.random()
     paths:
-      include: [src/]
+      include: [/src/, /tests/semgrep/]
 
   - id: pizza-insecure-cookie
     message: Cookie ohne httpOnly/secure/sameSite gesetzt. sessionCookieOptions() verwenden.
@@ -68,4 +117,4 @@ rules:
       - pattern: $RES.cookie($NAME, $VALUE, {...})
       - pattern-not: '$RES.cookie($NAME, $VALUE, {..., httpOnly: true, ...})'
     paths:
-      include: [src/]
+      include: [/src/, /tests/semgrep/]

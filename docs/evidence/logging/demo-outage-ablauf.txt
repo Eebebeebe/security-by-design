@@ -1,0 +1,13 @@
+2026-11-30T13:16:58Z  App-Container neu erstellen (HEARTBEAT_INTERVAL_MS=5000)
+2026-11-30T13:17:05Z  Health-Check: HEALTHY erwartet
+2026-11-30T13:17:20Z  Bestellung anlegen
+2026-11-30T13:17:20Z  Admin-Login + Audit-Aktion (Bestand +1)
+2026-11-30T13:17:20Z  Fehl-Logins bis zum Rate-Limit (HTTP 429)
+2026-11-30T13:17:20Z  Rate-Limit: HTTP 429 beim 11. Fehlversuch
+2026-11-30T13:17:20Z  Datenbank stoppen (25 s)
+2026-11-30T13:17:46Z  Datenbank starten
+2026-11-30T13:18:00Z  App hart beenden (SIGKILL, 30 s)
+2026-11-30T13:18:30Z  App starten
+2026-11-30T13:18:42Z  App geordnet stoppen (SIGTERM), 15 s warten
+2026-11-30T13:18:57Z  Auswertungsende (--until) 2026-11-30T13:18:57Z
+2026-11-30T13:18:58Z  Ausgangszustand: App wieder starten

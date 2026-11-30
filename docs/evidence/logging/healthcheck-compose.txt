@@ -1,0 +1,23 @@
+# App gesund (docker compose)
+$ ./scripts/healthcheck.sh http://127.0.0.1:3000
+HEALTHY: Datenbank erreichbar, Schema aktuell
+(exit 0)
+
+$ docker compose exec -T app node dist/tools/healthcheck.js
+HEALTHY: Datenbank erreichbar, Schema aktuell
+(exit 0)
+
+# Datenbank gestoppt (docker compose stop db)
+$ ./scripts/healthcheck.sh http://127.0.0.1:3000
+UNHEALTHY: Datenbank nicht erreichbar
+(exit 1)
+
+$ docker compose exec -T app node dist/tools/healthcheck.js
+UNHEALTHY: Datenbank nicht erreichbar
+(exit 1)
+
+# App-Prozess beendet (docker compose kill app)
+$ ./scripts/healthcheck.sh http://127.0.0.1:3000
+UNHEALTHY: Anwendung unter http://127.0.0.1:3000 nicht erreichbar (Prozess/Container läuft nicht oder Port falsch)
+(exit 1)
+

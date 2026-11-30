@@ -1,0 +1,52 @@
+Positivtest: scripts/check-lockfile.mjs erkennt Lockfile-Einträge ohne Integritätsangaben (lokal, Node v24.22.3, 2026-11-29)
+Basis: Commit 2cdd21c59ec7c4ecfa7cdb865d241dd6f21d4d0a (Branch dev) plus Arbeitsstand dieses Schritts
+(Lockfile neu erzeugt, Check ergänzt). Manipulierte Dateien nur als temporäre Kopien außerhalb des Repos.
+
+1) Neu erzeugtes package-lock.json (Repo-Stand) -> grün
+$ node scripts/check-lockfile.mjs package-lock.json
+package-lock.json: alle 323 Paketeinträge mit sha512-integrity und https://registry.npmjs.org/-resolved.
+Exit-Code: 0
+
+2) Kopie, manipuliert: express ohne integrity/resolved, zod mit resolved auf http-Fremdquelle -> rot
+$ node scripts/check-lockfile.mjs package-lock.stripped.json
+package-lock.stripped.json: 2 von 323 Paketeinträgen unvollständig:
+  - node_modules/express: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/zod: ohne resolved (https://registry.npmjs.org/)
+Exit-Code: 1
+
+3) Altes Lockfile aus Commit 2cdd21c (Stand vor diesem Schritt) -> rot (gekürzt)
+$ node scripts/check-lockfile.mjs package-lock.HEAD.json
+package-lock.HEAD.json: 268 von 323 Paketeinträgen unvollständig:
+  - node_modules/@cacheable/memory: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/@cacheable/utils: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/@emnapi/wasi-threads: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  ... (268 Einträge insgesamt, u. a.:)
+  - node_modules/@types/express: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/@types/pg: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/express: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/helmet: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/pg: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/pino: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+  - node_modules/zod: ohne integrity (sha512), resolved (https://registry.npmjs.org/)
+Exit-Code: 1
+
+Ursache des alten Zustands und Neuerzeugung
+- Commit 9bf4230: Lockfile vollständig (alle Einträge mit integrity), aber ohne Einträge für
+  @emnapi/core + @emnapi/runtime (optionale Peer-Abhängigkeiten von @rolldown/binding-wasm32-wasi,
+  über vitest). npm 11.19 (`npm ci`) bricht damit ab:
+    "Missing: @emnapi/core@2.0.0-beta.2 from lock file" (lokal mit node 24.22.3/npm 11.19.1 reproduziert)
+- Commit 3700b72 hat das per `npm install` über ein bestehendes node_modules (Windows) "repariert"
+  und die beiden Pakete als devDependencies ergänzt; dabei fielen bei 268 Einträgen integrity und
+  resolved weg.
+- Neuerzeugung (node 24.22.3 + npm 11.19.1 = Version im Docker-Image): Lockfile aus 9bf4230,
+  package.json ohne @emnapi-devDependencies, `npm install --package-lock-only --ignore-scripts`.
+  npm ergänzt die fehlenden optionalen Peer-Einträge selbst (mit integrity). Ergebnis: dieselben
+  323 Pakete in denselben Versionen wie zuvor, jetzt alle mit integrity; zweiter Lauf ohne Änderung.
+- Gegenprobe: `npm ci --ignore-scripts` (auch mit --libc=musl), `npm ls --all`,
+  `npm audit signatures` (268 Pakete mit gültiger Registry-Signatur) ohne Fehler.
+
+Nachtrag (Regressionslauf 2026-11-30, Node v24.22.3, Arbeitsstand nach allen Schritten): nach Ergänzung
+von @vitest/coverage-v8 (optionale Code-Abdeckung) enthält das Lockfile mehr Einträge, weiterhin vollständig.
+$ node scripts/check-lockfile.mjs
+package-lock.json: alle 335 Paketeinträge mit sha512-integrity und https://registry.npmjs.org/-resolved.
+Exit-Code: 0

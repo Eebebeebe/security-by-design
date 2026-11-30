@@ -1,28 +1,74 @@
 # gitleaks: Standardregeln + projektspezifische Ergänzungen.
+# Lokal prüfen (gleiche Version wie CI): gitleaks git --config .gitleaks.toml --redact .
 title = "pizza-shop gitleaks config"
 
 [extend]
 useDefault = true
 
-# Eigene Regel: Klartext-Admin-Passwort in .env-artigen Dateien oder Code
+# Ausnahmen gelten nur für die Regel, unter der sie stehen, und sind so eng wie möglich gefasst
+# (Pfad UND Wert). Es gibt keine globale Wert-Ausnahme, die auch die Standardregeln abschalten würde.
+
+# ---------- Passwörter mit Klartextwert in Anführungszeichen (Code, YAML, JSON, Shell) ----------
+# Die ID ist historisch (siehe .gitleaksignore); die Regel deckt jede *PASS*-Variable ab:
+# ADMIN_PASSWORD, POSTGRES_PASSWORD, DB_PASS, adminPassword, "password": "...", ...
 [[rules]]
 id = "pizza-admin-password"
-description = "ADMIN_PASSWORD / POSTGRES_PASSWORD mit Klartextwert"
-regex = '''(?i)(ADMIN_PASSWORD|POSTGRES_PASSWORD)\s*[=:]\s*['"]?([^\s'"#]{8,})'''
-secretGroup = 2
-keywords = ["admin_password", "postgres_password"]
+description = "Passwort-Variable (*PASS*) mit Klartextwert in Anführungszeichen"
+regex = '''(?i)[a-z0-9_.-]*pass(?:word|wd|phrase)?[a-z0-9_]*['"]?[ \t]*(?:=|:=|:)[ \t]*['"]([^'"\s]{8,})['"]?'''
+secretGroup = 1
+keywords = ["pass"]
 
-# Bewusste Ausnahmen (dokumentiert, keine echten Geheimnisse). Bewusst eng gefasst:
-# keine Pfad-Ausnahmen für tests/ – ein echtes Secret in einer Testdatei würde weiterhin gefunden.
-[allowlist]
-description = "Platzhalter und Testwerte"
-regexTarget = "match"
-regexes = [
-  '''change-me-to-a-long-random-value''',  # .env.example
-  '''[=:]\s*['"]test-[a-z0-9-]{4,}$''',   # Testwerte mit Präfix "test-" (in Anführungszeichen)
-  '''\$\{[A-Z_]+''',                      # ${VARIABLE} in docker-compose.yml
-  '''=\s*"\$\(openssl$''',                # ADMIN_PASSWORD="$(openssl rand ...)" in der README
-]
-paths = [
-  '''package-lock\.json''',
-]
+  [[rules.allowlists]]
+  description = "Testwerte: nur unter tests/ UND mit Präfix test- (ein echtes Passwort in Tests wird gefunden)"
+  condition = "AND"
+  paths = ['''^tests/''']
+  regexes = ['''(?i)^test-\S+$''']
+
+  [[rules.allowlists]]
+  description = "Zur Laufzeit erzeugt: ADMIN_PASSWORD=\"$(openssl rand ...)\" (README, scripts/)"
+  regexes = ['''^\$\(''']
+
+# ---------- Passwörter ohne Anführungszeichen (.env, docker-compose, Shell-export) ----------
+[[rules]]
+id = "pizza-password-env"
+description = "Passwort-Variable (*PASS*) mit Klartextwert in .env/YAML/Shell"
+regex = '''(?m)^[ \t]*(?:export[ \t]+|-[ \t]+)?[A-Z0-9_]*PASS(?:WORD|WD|PHRASE)?[A-Z0-9_]*[ \t]*[=:][ \t]*([^\s'"#]{8,})'''
+secretGroup = 1
+keywords = ["pass"]
+
+  [[rules.allowlists]]
+  description = "Platzhalter in .env.example"
+  condition = "AND"
+  paths = ['''^\.env\.example$''']
+  regexes = ['''^change-me-to-a-long-random-value$''']
+
+  [[rules.allowlists]]
+  # Nur ${VAR} bzw. ${VAR:?Fehlermeldung} (Wert kommt aus der Umgebung). ${VAR:-default} wird
+  # bewusst NICHT ausgenommen: der Default wäre ein Klartext-Passwort im Repo.
+  description = "Compose-Variable ohne Default"
+  regexTarget = "line"
+  # Ganze Zeile verankert: "KEY=geheim # =${X}" darf den Fund nicht über einen Kommentar ausnehmen
+  regexes = ['''^[^=:#]*[=:][ \t]*\$\{[A-Z_][A-Z0-9_]*(?::?\?[^}]*)?\}[ \t]*$''']
+
+# ---------- Zugangsdaten in Postgres-URLs ----------
+[[rules]]
+id = "pizza-postgres-url-password"
+description = "Postgres-Verbindungs-URL mit Passwort (postgres://user:passwort@host)"
+regex = '''postgres(?:ql)?://[^:@/\s'"]+:([^@/\s'"]{8,})@'''
+secretGroup = 1
+keywords = ["postgres"]
+
+  [[rules.allowlists]]
+  description = "Platzhalter in .env.example"
+  condition = "AND"
+  paths = ['''^\.env\.example$''']
+  regexes = ['''^change-me-to-a-long-random-value$''']
+
+  [[rules.allowlists]]
+  description = "Passwort aus Compose-Variable: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db"
+  regexes = ['''^\$\{[A-Z_][A-Z0-9_]*\}$''']
+
+# ---------- Global (alle Regeln) ----------
+[[allowlists]]
+description = "Lockfile: enthält nur Registry-URLs und sha512-Prüfsummen, keine Secrets"
+paths = ['''(^|/)package-lock\.json$''']

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit, type Options } from 'express-rate-limit';
 import { UnauthorizedError } from '../errors.js';
 import {
   readSessionCookie,
@@ -23,6 +23,21 @@ import type { AuthService } from '../services/authService.js';
 import type { OrderService } from '../services/orderService.js';
 import type { ProductService } from '../services/productService.js';
 
+const LOGIN_WINDOW_MS = 15 * 60_000;
+/** Faktor für das IP-weite Limit gegenüber LOGIN_RATE_LIMIT (pro IP + Benutzername). */
+export const LOGIN_IP_FACTOR = 5;
+
+/**
+ * Benutzername für den Rate-Limit-Schlüssel, normalisiert wie ihn ein Angreifer variieren könnte
+ * (Leerzeichen, Groß-/Kleinschreibung, Unicode-Varianten). Läuft VOR der Validierung, daher auch
+ * für fehlende oder falsch typisierte Werte definiert und in der Länge begrenzt.
+ */
+export function loginKeyUsername(body: unknown): string {
+  const raw = (body as { username?: unknown } | undefined)?.username;
+  if (typeof raw !== 'string') return '';
+  return raw.normalize('NFKC').trim().toLowerCase().slice(0, 64);
+}
+
 export interface AdminRouterDeps {
   auth: AuthService;
   products: ProductService;
@@ -34,18 +49,22 @@ export interface AdminRouterDeps {
 
 /**
  * Admin-API (privilegierte Vorgänge). Reihenfolge der Schutzschichten:
- *   sameOriginOnly -> (Login: Rate-Limit) -> requireAdmin -> Validierung -> Aktion -> Audit-Log
+ *   sameOriginOnly -> (Login: Rate-Limits) -> requireAdmin -> Validierung -> Aktion -> Audit-Log
  */
 export function adminRouter(d: AdminRouterDeps): Router {
   const r = Router();
   r.use(sameOriginOnly);
 
-  // Brute-Force-Bremse: max. N Login-Versuche pro IP und 15 Minuten.
-  const loginLimiter = rateLimit({
-    windowMs: 15 * 60_000,
-    limit: d.loginRateLimit,
+  // Brute-Force-Bremse, zwei Stufen (je 15 Minuten, nur Fehlversuche zählen):
+  //  1. pro IP + Benutzername: N Fehlversuche. Ein Angreifer kann so nicht den Admin für alle
+  //     sperren – der Zähler gilt nur für seine eigene IP (hinter einem Proxy: TRUST_PROXY setzen).
+  //  2. pro IP: 5 × N Fehlversuche, damit das Durchprobieren vieler Benutzernamen nicht hilft.
+  // Erfolgreiche Logins (Status < 400) werden nicht gezählt -> der Admin sperrt sich nicht selbst aus.
+  const limiterOptions: Partial<Options> = {
+    windowMs: LOGIN_WINDOW_MS,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
+    skipSuccessfulRequests: true,
     handler: (_req, res) => {
       res.locals.log.warn({ event: 'admin.login.rate_limited' }, 'login rate limit hit');
       res.status(429).json({
@@ -56,9 +75,21 @@ export function adminRouter(d: AdminRouterDeps): Router {
         },
       });
     },
+  };
+  const loginLimiterPerIp = rateLimit({
+    ...limiterOptions,
+    limit: d.loginRateLimit * LOGIN_IP_FACTOR,
+    identifier: 'login-ip',
+  });
+  const loginLimiterPerAccount = rateLimit({
+    ...limiterOptions,
+    limit: d.loginRateLimit,
+    identifier: 'login-account',
+    // ipKeyGenerator fasst IPv6 zu /56-Netzen zusammen (sonst beliebig viele Adressen pro Angreifer).
+    keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}|${loginKeyUsername(req.body)}`,
   });
 
-  r.post('/login', loginLimiter, async (req, res) => {
+  r.post('/login', loginLimiterPerIp, loginLimiterPerAccount, async (req, res) => {
     const { username, password } = parse(loginBody, req.body);
     const result = await d.auth.login(username, password);
     if (!result) {

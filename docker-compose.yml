@@ -1,11 +1,14 @@
 # Startet Shop + Postgres.  Voraussetzung: .env (Vorlage: .env.example)
-#   docker compose up -d              -> nutzt das veröffentlichte Image aus GHCR (APP_IMAGE)
-#   docker compose up -d --build      -> baut das Image lokal aus dem Quellcode
+#   docker compose up -d              -> nutzt das veröffentlichte Image aus GHCR (APP_IMAGE, Tag + Digest)
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#                                     -> baut das Image lokal aus dem Quellcode (pizza-shop:local)
+# Hier steht bewusst kein "build:": schlägt der Pull fehl, bricht Compose ab, statt still lokal zu bauen.
+# Alle Fremd-Images sind mit Tag + Digest gepinnt (geprüft durch scripts/check-pins.sh).
 name: pizza-shop
 
 services:
   db:
-    # Release-Tag + Digest gepinnt
+    # Release-Tag + Digest gepinnt; identisch mit dem Postgres-Service in .github/workflows/ci.yml
     image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     restart: unless-stopped
     environment:
@@ -23,8 +26,8 @@ services:
       retries: 10
 
   app:
-    image: ${APP_IMAGE:-ghcr.io/eebebeebe/pizza-shop:latest}
-    build: .
+    # Default: konkretes Release mit Tag + Digest (aus den Release-Notizen), kein wanderndes ":latest"
+    image: ${APP_IMAGE:-ghcr.io/eebebeebe/pizza-shop:v1.0.0-build.2@sha256:a09876ce85c35702e4fca434577b0a502de3c7bab9454446a45d9744370320a8}
     restart: unless-stopped
     depends_on:
       db:
@@ -34,6 +37,10 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD fehlt in .env}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Hinter dem TLS-Reverse-Proxy auf 1 setzen (sonst teilen sich alle Clients die Proxy-IP im Rate-Limit)
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-60}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FILE: /var/log/pizza/app.log
       HEARTBEAT_INTERVAL_MS: ${HEARTBEAT_INTERVAL_MS:-30000}

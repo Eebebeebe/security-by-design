@@ -1,0 +1,75 @@
+Positivtest ESLint + Semgrep: DOM-XSS im Frontend (innerHTML)
+Lokal reproduziert am 2026-11-30. Basis: Commit 2cdd21c + nicht committeter Arbeitsstand dieses Repos,
+in einem Wegwerf-Klon committet (53ca196); darauf 'node scripts/create-demo-branches.mjs' ->
+Branch demo/xss-frontend = Commit eda3d73 (nur im Klon, nicht gepusht). Zufallswerte wie Tokens sind hier geschwärzt.
+
+Änderung gegenüber der Basis:
+$ git diff --stat 53ca196 demo/xss-frontend
+ public/shop.js | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/public/shop.js b/public/shop.js
+index 5f263b5..b217325 100644
+--- a/public/shop.js
++++ b/public/shop.js
+@@ -1,6 +1,13 @@
+ // Shop-Frontend. Sicherheitsregel: Daten werden NIE als HTML eingefügt (nur textContent/createElement),
+ // damit z.B. ein manipulierter Produktname kein Script ausführen kann (XSS). ESLint erzwingt das.
+ 'use strict';
++// DEMO: absichtlich unsicher – Produktname (aus der DB) und URL-Fragment als HTML (XSS-Senken)
++function htmlTitle(name) {
++  const h = document.createElement('h3');
++  h.innerHTML = name;
++  return h;
++}
++document.getElementById('products').innerHTML = decodeURIComponent(location.hash.slice(1));
+
+ const CATEGORY_LABEL = { pizza: 'Pizza', drink: 'Getränk', dessert: 'Dessert' };
+ const STATUS_LABEL = {
+@@ -73,7 +80,7 @@ function renderProducts() {
+         'article',
+         { class: 'card' },
+         el('div', { class: 'card-icon', 'aria-hidden': 'true' }, ICON[p.category] || '🍽️'),
+-        el('h3', {}, p.name),
++        htmlTitle(p.name),
+         el('p', { class: 'muted small' }, p.description),
+         el('p', { class: 'tag' }, CATEGORY_LABEL[p.category] || p.category),
+         el(
+
+1) ESLint wie im CI-Job "Lint, Typecheck, Dependency-Audit":
+$ npx eslint .      (= npm run lint)
+public/shop.js
+   7:3  error  'innerHTML' is restricted from being used. XSS-Gefahr: textContent/createElement verwenden  no-restricted-properties
+  10:1  error  'innerHTML' is restricted from being used. XSS-Gefahr: textContent/createElement verwenden  no-restricted-properties
+✖ 2 problems (2 errors, 0 warnings)
+(Exit-Code 1)
+
+2) Semgrep wie im CI-Job "SAST (Semgrep)":
+$ sh scripts/sast.sh --inner
+==> Semgrep-Regeltests (tests/semgrep/)
+4/4: ✓ All tests passed
+1/1: ✓ All tests passed
+==> Semgrep-Scan (Registry-Regeln + projektspezifische Regeln)
+Ran 214 rules on 67 files: 3 findings.
+┌─────────────────┐
+│ 3 Code Findings │
+└─────────────────┘
+    public/shop.js
+   ❯❯❱ semgrep.pizza-dom-xss-sink
+          ❰❰ Blocking ❱❱
+          Daten werden als HTML ins DOM geschrieben -> XSS. textContent/createElement verwenden.
+            7┆ h.innerHTML = name;
+   ❯❯❱ ajinabraham.njsscan.xss.xss_dom.dom_xss
+          ❰❰ Blocking ❱❱
+          DOM-derived text is written back to the page as HTML. The value read from the DOM (or the URL)
+          reaches an HTML interpretation sink such as innerHTML, outerHTML, insertAdjacentHTML or
+          document.write, which results in DOM Cross Site Scripting. Sanitize the value with
+          DOMPurify.sanitize() before writing it, or assign it with textContent so that it is never parsed as
+          HTML.
+          Details: https://sg.run/JqBkd
+           10┆ document.getElementById('products').innerHTML = decodeURIComponent(location.hash.slice(1));
+   ❯❯❱ semgrep.pizza-dom-xss-sink
+          ❰❰ Blocking ❱❱
+          Daten werden als HTML ins DOM geschrieben -> XSS. textContent/createElement verwenden.
+           10┆ document.getElementById('products').innerHTML = decodeURIComponent(location.hash.slice(1));
+(Exit-Code 1)

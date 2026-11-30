@@ -8,29 +8,38 @@
 # Was wird geprüft?
 #   1. /healthz  – lebt der Prozess / ist der Port erreichbar?
 #   2. /readyz   – ist die Datenbank erreichbar und das Schema aktuell?
-# Behebung eines UNHEALTHY-Zustands: siehe README.md, Abschnitt "Troubleshooting".
+# Meldungen sind in allen drei Skripten gleich (healthcheck.sh/.ps1, src/tools/healthcheck.ts);
+# Zuordnung Antwort -> Grund: src/tools/healthVerdict.ts. Behebung je Meldung: README.md, "Troubleshooting".
 set -uo pipefail
 
 BASE="${1:-${HEALTHCHECK_URL:-http://127.0.0.1:3000}}"
 BASE="${BASE%/}"
+UNREACHABLE="UNHEALTHY: Anwendung unter $BASE nicht erreichbar (Prozess/Container läuft nicht oder Port falsch)"
 
 if ! curl -fsS --max-time 4 "$BASE/healthz" >/dev/null 2>&1; then
-  echo "UNHEALTHY: Anwendung unter $BASE nicht erreichbar (Prozess/Container läuft nicht oder Port falsch)"
+  echo "$UNREACHABLE"
   exit 1
 fi
 
-BODY="$(curl -sS --max-time 4 -w '\n%{http_code}' "$BASE/readyz" 2>/dev/null)"
+if ! BODY="$(curl -sS --max-time 4 -w '\n%{http_code}' "$BASE/readyz" 2>/dev/null)"; then
+  echo "$UNREACHABLE"
+  exit 1
+fi
 CODE="$(printf '%s' "$BODY" | tail -n1)"
-JSON="$(printf '%s' "$BODY" | sed '$d')"
+# Whitespace entfernen -> unabhängig von der JSON-Formatierung (kompakt oder eingerückt).
+JSON="$(printf '%s' "$BODY" | sed '$d' | tr -d '[:space:]')"
+has() { case "$JSON" in *"$1"*) return 0 ;; *) return 1 ;; esac; }
 
-if [ "$CODE" = "200" ] && printf '%s' "$JSON" | grep -q '"status":"healthy"'; then
-  echo "HEALTHY: $JSON"
+if [ "$CODE" = "200" ] && has '"status":"healthy"' && has '"database":"up"' && has '"migrations":"ok"'; then
+  echo "HEALTHY: Datenbank erreichbar, Schema aktuell"
   exit 0
 fi
 
 REASONS=()
-printf '%s' "$JSON" | grep -q '"database":"down"' && REASONS+=("Datenbank nicht erreichbar")
-printf '%s' "$JSON" | grep -q '"migrations":"pending"' && REASONS+=("Datenbankschema veraltet (Migrationen fehlen)")
-[ ${#REASONS[@]} -eq 0 ] && REASONS+=("HTTP $CODE: $JSON")
-echo "UNHEALTHY: $(IFS='; '; echo "${REASONS[*]}")"
+has '"database":"down"' && REASONS+=("Datenbank nicht erreichbar")
+has '"migrations":"pending"' && REASONS+=("Datenbankschema veraltet (Migrationen fehlen)")
+[ ${#REASONS[@]} -eq 0 ] && REASONS+=("unerwartete Antwort von /readyz (HTTP $CODE)")
+# Mehrere Gründe mit "; " trennen (wie die TS-/PowerShell-Variante).
+MSG="$(printf '; %s' "${REASONS[@]}")"
+echo "UNHEALTHY: ${MSG#; }"
 exit 1

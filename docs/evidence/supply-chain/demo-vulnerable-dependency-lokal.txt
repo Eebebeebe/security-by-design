@@ -1,0 +1,46 @@
+Positivtest npm audit: verwundbare Abhängigkeit (lodash 4.17.20)
+Lokal reproduziert am 2026-11-30. Basis: Commit 2cdd21c + nicht committeter Arbeitsstand dieses Repos,
+in einem Wegwerf-Klon committet (53ca196); darauf 'node scripts/create-demo-branches.mjs' ->
+Branch demo/vulnerable-dependency = Commit fae46c9 (nur im Klon, nicht gepusht). Zufallswerte wie Tokens sind hier geschwärzt.
+
+Änderung gegenüber der Basis:
+$ git diff --stat 53ca196 demo/vulnerable-dependency
+ package-lock.json | 7 +++++++
+ package.json      | 1 +
+ 2 files changed, 8 insertions(+)
+
+diff --git a/package.json b/package.json
+index 79059d7..03188d8 100644
+--- a/package.json
++++ b/package.json
+@@ -34,6 +34,7 @@
+     "express": "^5.1.0",
+     "express-rate-limit": "^8.0.0",
+     "helmet": "^8.1.0",
++    "lodash": "4.17.20",
+     "pg": "^8.16.0",
+     "pino": "^10.4.0",
+     "zod": "^4.6.7"
+
+Lockfile-Check bleibt grün (Eintrag mit integrity), npm audit bricht ab:
+$ node scripts/check-lockfile.mjs
+package-lock.json: alle 336 Paketeinträge mit sha512-integrity und https://registry.npmjs.org/-resolved.
+(Exit-Code 0)
+$ npm audit --audit-level=high      (wie CI-Job "Lint, Typecheck, Dependency-Audit" und build.sh)
+# npm audit report
+
+lodash  <=4.17.23
+Severity: high
+Command Injection in lodash - https://github.com/advisories/GHSA-35jh-r3h4-6jhm
+Regular Expression Denial of Service (ReDoS) in lodash - https://github.com/advisories/GHSA-29mw-wpgm-hmr9
+lodash vulnerable to Code Injection via `_.template` imports key names - https://github.com/advisories/GHSA-r5fr-rjxr-66jc
+Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions - https://github.com/advisories/GHSA-xxjr-mmjv-4gpg
+fix available via `npm audit fix --force`
+Will install lodash@4.18.1, which is outside the stated dependency range
+node_modules/lodash
+
+1 high severity vulnerability
+
+To address all issues, run:
+  npm audit fix --force
+(Exit-Code 1)

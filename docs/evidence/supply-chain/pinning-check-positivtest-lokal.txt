@@ -1,0 +1,96 @@
+Positivtest: scripts/check-pins.sh erkennt ungepinnte Versionen (lokal, bash 5.3, 2026-11-29)
+Basis: Commit 2cdd21c59ec7c4ecfa7cdb865d241dd6f21d4d0a (Branch dev) plus Arbeitsstand dieses Schritts
+(Pins ergänzt, Check eingeführt). Manipulierte Dateien nur als temporäre Kopien außerhalb des Repos
+(.github/workflows, Dockerfile, docker-compose.yml, .nvmrc). Identische Ausgabe mit gawk 5 und mawk 1.3.4
+(awk der ubuntu-24.04-Runner).
+
+1) Repo-Stand (unverändert) -> grün
+$ bash scripts/check-pins.sh
+Pinning-Check OK: 41 Prüfungen – Actions per SHA, Images per Digest, Tool-Versionen explizit, .nvmrc = Dockerfile (24.22.3), Postgres CI = Compose.
+Exit-Code: 0
+
+2) Kopie: actions/checkout per Tag statt SHA (uses: actions/checkout@v7) -> rot
+  geänderte Zeile ci.yml:29:      - uses: actions/checkout@v7 # v7.0.1
+$ bash scripts/check-pins.sh <kopie>
+FEHLER: .github/workflows/ci.yml:29: Action nicht per Commit-SHA gepinnt: actions/checkout@v7
+Pinning-Check FEHLGESCHLAGEN.
+Exit-Code: 1
+
+3) Kopie: Postgres-Service im CI ohne Digest (postgres:17.12-alpine) -> rot
+$ bash scripts/check-pins.sh <kopie>
+FEHLER: .github/workflows/ci.yml:58: Image ohne @sha256-Digest: postgres:17.12-alpine
+FEHLER: Postgres-Image im CI (postgres:17.12-alpine) ≠ docker-compose (postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73)
+Pinning-Check FEHLGESCHLAGEN.
+Exit-Code: 1
+
+4) Kopie: Compose-App-Image auf :latest, Dockerfile mit ARG + ungepinntem # syntax= -> rot
+$ bash scripts/check-pins.sh <kopie>
+FEHLER: docker-compose.yml:28: Image ohne @sha256-Digest: ${APP_IMAGE:-ghcr.io/eebebeebe/pizza-shop:latest}
+FEHLER: Dockerfile: '# syntax=' lädt ein Frontend ohne Digest: # syntax=docker/dockerfile:1
+FEHLER: Dockerfile:9: FROM mit Variable (${NODE_IMAGE}) – für Dependabot unsichtbar, bitte Literal mit Digest
+Pinning-Check FEHLGESCHLAGEN.
+Exit-Code: 1
+
+5) Kopie: Trivy-Version + BuildKit-Pin (ci.yml) und Syft-Version (release.yml) entfernt, gitleaks-Image ohne Digest -> rot
+$ bash scripts/check-pins.sh <kopie>
+FEHLER: .github/workflows/security.yml:72: Image ohne @sha256-Digest: ghcr.io/gitleaks/gitleaks:v8.30.1
+FEHLER: .github/workflows/ci.yml:100: setup-buildx-action ohne gepinntes BuildKit-Image (with: driver-opts: image=…@sha256:…)
+FEHLER: .github/workflows/ci.yml:112: trivy-action ohne explizite Trivy-Version (with: version: vX.Y.Z)
+FEHLER: .github/workflows/release.yml:111: sbom-action ohne explizite Syft-Version (with: syft-version: vX.Y.Z)
+Pinning-Check FEHLGESCHLAGEN.
+Exit-Code: 1
+
+6) Kopie: .nvmrc = 24 (nur Major) bzw. 24.22.2 -> rot
+$ bash scripts/check-pins.sh <kopie>
+FEHLER: .nvmrc enthält keine exakte Version (X.Y.Z): '24'
+Pinning-Check FEHLGESCHLAGEN.
+Exit-Code: 1
+
+$ bash scripts/check-pins.sh <kopie>
+FEHLER: .nvmrc (24.22.2) ≠ Node-Version im Dockerfile (24.22.3)
+Pinning-Check FEHLGESCHLAGEN.
+Exit-Code: 1
+
+7) Kopie: CI-Postgres mit anderem (gepinntem) Digest als Compose -> rot
+$ bash scripts/check-pins.sh <kopie>
+FEHLER: Postgres-Image im CI (postgres:17.12-alpine@sha256:aa632b921ef07411d2cb77292cd34213d4f7b384001d6fceef1e1f25bf9752bb) ≠ docker-compose (postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73)
+Pinning-Check FEHLGESCHLAGEN.
+Exit-Code: 1
+
+8) Stand vor diesem Schritt (Commit 2cdd21c, Dateien per git archive) -> rot
+$ bash scripts/check-pins.sh <kopie>
+FEHLER: docker-compose.yml:26: Image ohne @sha256-Digest: ${APP_IMAGE:-ghcr.io/eebebeebe/pizza-shop:latest}
+FEHLER: Dockerfile: '# syntax=' lädt ein Frontend ohne Digest: # syntax=docker/dockerfile:1
+FEHLER: Dockerfile:7: FROM mit Variable (${NODE_IMAGE}) – für Dependabot unsichtbar, bitte Literal mit Digest
+FEHLER: Dockerfile:17: FROM mit Variable (${NODE_IMAGE}) – für Dependabot unsichtbar, bitte Literal mit Digest
+FEHLER: .github/workflows/ci.yml:93: setup-buildx-action ohne gepinntes BuildKit-Image (with: driver-opts: image=…@sha256:…)
+FEHLER: .github/workflows/ci.yml:103: trivy-action ohne explizite Trivy-Version (with: version: vX.Y.Z)
+FEHLER: .github/workflows/release.yml:55: setup-buildx-action ohne gepinntes BuildKit-Image (with: driver-opts: image=…@sha256:…)
+FEHLER: .github/workflows/release.yml:82: trivy-action ohne explizite Trivy-Version (with: version: vX.Y.Z)
+FEHLER: .github/workflows/release.yml:106: sbom-action ohne explizite Syft-Version (with: syft-version: vX.Y.Z)
+FEHLER: .github/workflows/security.yml:78: gitleaks-action lädt das gitleaks-Binary ohne Prüfsumme – gepinntes Container-Image verwenden
+FEHLER: .nvmrc enthält keine exakte Version (X.Y.Z): '24'
+Pinning-Check FEHLGESCHLAGEN.
+Exit-Code: 1
+
+Ergänzende Prüfungen (lokal, gleiche Basis)
+- actionlint 1.7.12 (mit shellcheck 0.11.0) über .github/workflows/*.yml: 0 Fehler
+- shellcheck 0.11.0 scripts/check-pins.sh: 0 Befunde; hadolint 2.14.0 Dockerfile: 0 Befunde
+- gitleaks 8.30.1 (Binary, sha256 gegen gitleaks_8.30.1_checksums.txt geprüft), derselbe Aufruf wie im CI-Job:
+    $ gitleaks git --config .gitleaks.toml --redact --no-banner --verbose .
+    INF 16 commits scanned.
+    INF scanned ~467267 bytes (467.27 KB) in 140ms
+    INF no leaks found
+    (16 = alle Nicht-Merge-Commits aller lokalen und Remote-Branches, `git rev-list --all --no-merges --count`)
+- Digests per Registry-API (Index-Digest, HEAD /v2/<repo>/manifests/<tag>) am 2026-11-29 ermittelt:
+    moby/buildkit:v0.35.1          sha256:baf6138e… (= aktuelles buildx-stable-1, also kein Versionssprung)
+    ghcr.io/gitleaks/gitleaks:v8.30.1  sha256:c00b6bd0…
+    node:24.22.3-alpine / postgres:17.12-alpine / semgrep/semgrep:1.186.0: bestehende Digests bestätigt
+  Trivy v0.70.0 und Syft v1.54.0 = bisherige implizite Defaults der gepinnten Actions (trivy-action v0.36.0
+  action.yaml, sbom-action v0.24.3 src/SyftVersion.ts), jetzt explizit im Repo sichtbar.
+
+Nachtrag (Regressionslauf 2026-11-30, Node v24.22.3, Arbeitsstand nach allen Schritten): durch die
+zusätzlichen Workflows und Schritte (u. a. weekly-scan.yml) prüft der Check mehr Stellen.
+$ bash scripts/check-pins.sh
+Pinning-Check OK: 55 Prüfungen – Actions per SHA, Images per Digest, Tool-Versionen explizit, .nvmrc = Dockerfile (24.22.3), Postgres CI = Compose.
+Exit-Code: 0

@@ -65,7 +65,7 @@ export type CreateOrderInput = z.infer<typeof createOrderBody>;
 
 // ---------- admin ----------
 export const loginBody = z.strictObject({
-  username: z.string().min(1).max(40),
+  username: text(1, 40), // wird bei Fehlversuchen geloggt -> keine Steuerzeichen
   password: z.string().min(1).max(200),
 });
 

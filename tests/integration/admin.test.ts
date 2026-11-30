@@ -1,8 +1,9 @@
 /** Admin-Funktionen: Authentifizierung, Sortiment, Bestand, Bestellstatus. */
 import type { Express } from 'express';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pool } from '../../src/db/pool.js';
+import { LOGIN_IP_FACTOR } from '../../src/routes/admin.js';
 import {
   ADMIN_PASSWORD,
   appWithDb,
@@ -92,7 +93,81 @@ describe('Admin-Authentifizierung', () => {
     const attempt = () =>
       request(limited).post('/api/admin/login').send({ username: 'admin', password: 'falsch' });
     for (let i = 0; i < 3; i++) expect((await attempt()).status).toBe(401);
-    expect((await attempt()).status).toBe(429);
+    const blocked = await attempt();
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('TOO_MANY_REQUESTS');
+    // gesperrt ist dieser Schlüssel auch für das richtige Passwort
+    const correct = await request(limited)
+      .post('/api/admin/login')
+      .send({ username: 'admin', password: ADMIN_PASSWORD });
+    expect(correct.status).toBe(429);
+  });
+});
+
+describe('Login-Rate-Limit (IP + Benutzername, Proxy-Vertrauen)', () => {
+  const login = (target: Express, body: object, forwardedFor?: string) => {
+    const req = request(target).post('/api/admin/login');
+    if (forwardedFor) req.set('X-Forwarded-For', forwardedFor);
+    return req.send(body);
+  };
+  const wrong = (username = 'admin') => ({ username, password: 'falsch' });
+  const right = { username: 'admin', password: ADMIN_PASSWORD };
+
+  it('erfolgreiche Logins zählen nicht -> der Admin sperrt sich nicht selbst aus', async () => {
+    const limited = await appWithDb(pool, { LOGIN_RATE_LIMIT: '2' });
+    for (let i = 0; i < 5; i++) expect((await login(limited, right)).status).toBe(200);
+    expect((await login(limited, wrong())).status).toBe(401);
+  });
+
+  it('Varianten des Benutzernamens (Groß/Klein, Leerzeichen) teilen sich einen Zähler', async () => {
+    const limited = await appWithDb(pool, { LOGIN_RATE_LIMIT: '2' });
+    expect((await login(limited, wrong('admin'))).status).toBe(401);
+    expect((await login(limited, wrong(' ADMIN '))).status).toBe(401);
+    expect((await login(limited, wrong('Admin'))).status).toBe(429);
+  });
+
+  it('Sperre gilt nur für die IP des Angreifers, nicht für den Admin an anderer IP', async () => {
+    // Proxy auf loopback (Supertest) vertrauen -> X-Forwarded-For bestimmt die Client-IP
+    const limited = await appWithDb(pool, { LOGIN_RATE_LIMIT: '2', TRUST_PROXY: 'loopback' });
+    const attacker = '203.0.113.7';
+    for (let i = 0; i < 2; i++) expect((await login(limited, wrong(), attacker)).status).toBe(401);
+    expect((await login(limited, wrong(), attacker)).status).toBe(429);
+    expect((await login(limited, right, '198.51.100.20')).status).toBe(200);
+  });
+
+  it('Durchprobieren vieler Benutzernamen von einer IP wird pro IP begrenzt', async () => {
+    const limited = await appWithDb(pool, { LOGIN_RATE_LIMIT: '2' });
+    const perIp = 2 * LOGIN_IP_FACTOR;
+    for (let i = 0; i < perIp; i++) {
+      expect((await login(limited, wrong(`user${String(i)}`))).status).toBe(401);
+    }
+    expect((await login(limited, wrong('noch-ein-name'))).status).toBe(429);
+  });
+
+  it('ohne TRUST_PROXY wird ein gefälschtes X-Forwarded-For ignoriert', async () => {
+    // express-rate-limit warnt dabei vor möglicher Fehlkonfiguration (gewollt, hier nur abgefangen)
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const limited = await appWithDb(pool, { LOGIN_RATE_LIMIT: '2' });
+      const spoofed = (i: number) => login(limited, wrong(), `203.0.113.${String(i)}`);
+      expect((await spoofed(1)).status).toBe(401);
+      expect((await spoofed(2)).status).toBe(401);
+      expect((await spoofed(3)).status).toBe(429);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'ERR_ERL_UNEXPECTED_X_FORWARDED_FOR' }),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('TRUST_PROXY=1: nur der vom Proxy angehängte letzte Eintrag zählt', async () => {
+    const limited = await appWithDb(pool, { LOGIN_RATE_LIMIT: '2', TRUST_PROXY: '1' });
+    // Client fälscht den ersten Eintrag, der Proxy hängt die echte Adresse an
+    const viaProxy = (fake: string) => login(limited, wrong(), `${fake}, 192.0.2.50`);
+    expect((await viaProxy('10.1.1.1')).status).toBe(401);
+    expect((await viaProxy('10.2.2.2')).status).toBe(401);
+    expect((await viaProxy('10.3.3.3')).status).toBe(429);
   });
 });
 

@@ -1,0 +1,99 @@
+# Wöchentlicher Schwachstellen-Scan ohne Code-Änderung: neue CVEs betreffen auch bereits
+# veröffentlichte Stände. Prüft den Default-Branch (main = Stand des letzten Releases):
+#   - npm audit auf package-lock.json (gleiche Schwelle wie ci.yml)
+#   - Trivy auf das zuletzt veröffentlichte Image, per Digest aus dem neuesten GitHub-Release
+# Ein roter Lauf ist das Signal (GitHub benachrichtigt bei fehlgeschlagenen geplanten Läufen).
+name: Weekly Scan
+
+on:
+  schedule:
+    - cron: '47 4 * * 1' # montags 04:47 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  npm-audit:
+    name: npm audit (main)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: npm audit (bekannte Schwachstellen, ab high; liest nur package-lock.json)
+        run: npm audit --audit-level=high
+
+  release-image:
+    name: Trivy (neuestes Release-Image, per Digest)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # Release lesen; setup-trivy (in trivy-action) checkt das Trivy-Repo per Token aus
+      packages: read # privates Package lesen
+    steps:
+      - name: Image-Digest aus dem neuesten Release bestimmen
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)"
+          # Jede Release-Notiz enthält die Zeile "Digest: `sha256:<64 hex>`" (release.yml)
+          digest="$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .body \
+            | grep -m1 -oE 'Digest: .?sha256:[0-9a-f]{64}' | grep -oE 'sha256:[0-9a-f]{64}' || true)"
+          if [ -z "$digest" ]; then
+            echo "::error::Kein Digest in der Release-Notiz von ${tag} gefunden"
+            exit 1
+          fi
+          image="ghcr.io/$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')/pizza-shop"
+          echo "Release ${tag}: ${image}@${digest}"
+          {
+            echo "tag=${tag}"
+            echo "ref=${image}@${digest}"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trivy – Schwachstellen im Release-Image (HIGH/CRITICAL mit Fix => rot)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: remote # aus der Registry lesen
+        with:
+          image-ref: ${{ steps.release.outputs.ref }}
+          version: v0.70.0 # Trivy-Binary explizit gepinnt (wie in ci.yml/release.yml)
+          scanners: vuln # Secrets/Fehlkonfiguration ändern sich am fertigen Image nicht, neue CVEs schon
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+          output: trivy-report.txt
+
+      - name: Trivy-Report ins Log und in die Job-Summary (auch bei Befunden)
+        if: always() && steps.release.outcome == 'success'
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          REF: ${{ steps.release.outputs.ref }}
+        run: |
+          [ -f trivy-report.txt ] || { echo "kein Trivy-Report erzeugt"; exit 0; }
+          { echo "Release: ${TAG}"; echo "Image: ${REF}"; echo "Scan: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; echo; cat trivy-report.txt; } > report.tmp
+          mv report.tmp trivy-report.txt
+          cat trivy-report.txt
+          { echo '### Trivy (neuestes Release-Image)'; echo; echo '```text'; cat trivy-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.release.outcome == 'success'
+        with:
+          name: trivy-report-release
+          path: trivy-report.txt
+          if-no-files-found: ignore
+          retention-days: 90
