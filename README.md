@@ -264,7 +264,7 @@ npm run analyze-logs -- logs/app.log --until last               # archiviertes L
 ```
 
 Ergebnis: Verfügbarkeit in %, Uptime/Downtime, Heartbeat-Lücken (Prozess weg), Neustarts/Instanzen, Anzahl Requests, 5xx-Quote (ohne Health-Probes, die separat gezählt werden), Error-Events gesamt und pro Stunde, häufigste Fehler. Ausgewertet wird bis `--until` (Default: jetzt) – kommt nach dem letzten Heartbeat nichts mehr, zählt diese Zeit als Ausfall. Ungültige Optionen ⇒ Exit 64.
-Beispiel: [docs/evidence/logging/demo-outage-analyse.md](docs/evidence/logging/demo-outage-analyse.md), reproduzierbar mit `./scripts/demo-outage.sh` (Compose: Fehl-Logins + Rate-Limit, Audit, DB-Ausfall, App-Kill + Neustart). Live-Demo aller Maßnahmen (Fail Fast, Header/CSRF/Rate-Limit, alle Scanner mit Positivtests, Logs, Health, Auswertung, Supply Chain, Tests) ohne Nachweise zu überschreiben: `./scripts/praesentation.sh [teil …]` (`--list`, `--auto`).
+Beispiel: [docs/evidence/logging/demo-outage-analyse.md](docs/evidence/logging/demo-outage-analyse.md), reproduzierbar mit `./scripts/demo-outage.sh` (Compose: Fehl-Logins + Rate-Limit, Audit, DB-Ausfall, App-Kill + Neustart). Live-Demo für die Präsentation (Build + Start, Fail Fast, ESLint/Semgrep, ein Positivtest), ohne Nachweise zu überschreiben: `./scripts/praesentation.sh [build|failfast|sast|positivtest]` (`--auto` ohne Pausen).
 
 ### Troubleshooting (UNHEALTHY beheben)
 
