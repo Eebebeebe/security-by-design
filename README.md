@@ -11,7 +11,6 @@ Weitere Dokumente:
 - [Schutzkonzept](docs/SCHUTZKONZEPT.md) – das eigentliche Prüfungsdokument
 - [Datenfluss und Vertrauensgrenzen](docs/datenfluss.md)
 - [Nachweise](docs/evidence/README.md)
-- [Gliederung der Präsentation](docs/PRAESENTATION.md)
 
 **Schnellstart:** `cp .env.example .env` und in der `.env` die Passwörter setzen, dann `docker compose up -d` und zum Prüfen `./scripts/healthcheck.sh`. Danach läuft der Shop auf <http://localhost:3000> und der Admin-Bereich auf <http://localhost:3000/admin.html>. Das Release-Image liegt in einem noch privaten GHCR-Package. Ohne `docker login ghcr.io` also besser [selbst bauen](#variante-b-selbst-bauen). Mehr dazu unter [Installation](#installation), die API zum Ausprobieren unter [Ausprobieren per curl](#ausprobieren-per-curl).
 
