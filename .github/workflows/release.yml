@@ -5,7 +5,7 @@
 #   3. scan:    Trivy prüft genau den gepushten Digest; SBOM (CycloneDX) aus demselben Digest
 #   4. promote: erst nach bestandenem Scan bekommt der Digest die Tags vX-build.N und latest
 #   5. release: GitHub-Release mit SBOM, Scan-Report und Installationsdateien (Compose + env.example,
-#               APP_IMAGE fest auf Tag + Digest) -> ohne git clone installierbar (privates Package: docker login)
+#               APP_IMAGE fest auf Tag + Digest) -> ohne git clone installierbar
 # Least Privilege: Default ohne Rechte; jeder Job bekommt nur, was er braucht.
 name: Release
 
@@ -138,7 +138,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read # setup-trivy (in trivy-action) checkt das Trivy-Repo per Token aus
-      packages: read # privates Package lesen (Trivy, Syft)
+      packages: read # Image aus GHCR lesen (Trivy, Syft)
     env:
       REF: ${{ needs.build.outputs.image_name }}@${{ needs.build.outputs.digest }}
     steps:
@@ -175,7 +175,6 @@ jobs:
         with:
           image: ${{ needs.build.outputs.image_name }}@${{ needs.build.outputs.digest }}
           syft-version: v1.54.0 # Syft explizit gepinnt (sonst Default der Action)
-          # Package ist privat -> Syft braucht Lesezugriff auf die Registry
           registry-username: ${{ github.actor }}
           registry-password: ${{ secrets.GITHUB_TOKEN }}
           format: cyclonedx-json
@@ -255,8 +254,6 @@ jobs:
             echo "## Installation (ohne git clone)"
             echo
             echo '```bash'
-            echo "# Nur nötig, solange das GHCR-Package nicht öffentlich ist (Token mit read:packages):"
-            echo "# docker login ghcr.io"
             echo "curl -fLO ${dl}/docker-compose.yml"
             echo "curl -fL -o .env ${dl}/env.example"
             echo "# .env bearbeiten: POSTGRES_PASSWORD und ADMIN_PASSWORD setzen (siehe README -> Konfiguration)"

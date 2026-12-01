@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read # Release lesen; setup-trivy (in trivy-action) checkt das Trivy-Repo per Token aus
-      packages: read # privates Package lesen
+      packages: read # Image aus GHCR lesen
     steps:
       - name: Image-Digest aus dem neuesten Release bestimmen
         id: release

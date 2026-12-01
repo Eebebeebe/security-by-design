@@ -12,7 +12,7 @@ Weitere Dokumente:
 - [Datenfluss und Vertrauensgrenzen](docs/datenfluss.md)
 - [Nachweise](docs/evidence/README.md)
 
-**Schnellstart:** `cp .env.example .env` und in der `.env` die Passwörter setzen, dann `docker compose up -d` und zum Prüfen `./scripts/healthcheck.sh`. Danach läuft der Shop auf <http://localhost:3000> und der Admin-Bereich auf <http://localhost:3000/admin.html>. Das Release-Image liegt in einem noch privaten GHCR-Package. Ohne `docker login ghcr.io` also besser [selbst bauen](#variante-b-selbst-bauen). Mehr dazu unter [Installation](#installation), die API zum Ausprobieren unter [Ausprobieren per curl](#ausprobieren-per-curl).
+**Schnellstart:** `cp .env.example .env` und in der `.env` die Passwörter setzen, dann `docker compose up -d` und zum Prüfen `./scripts/healthcheck.sh`. Danach läuft der Shop auf <http://localhost:3000> und der Admin-Bereich auf <http://localhost:3000/admin.html>. Das Release-Image liegt in einem öffentlichen GHCR-Package, ein Login ist nicht nötig. Alternativ kann man [selbst bauen](#variante-b-selbst-bauen). Mehr dazu unter [Installation](#installation), die API zum Ausprobieren unter [Ausprobieren per curl](#ausprobieren-per-curl).
 
 ## Team
 
@@ -63,8 +63,7 @@ Fehler haben immer dieselbe Form: `{ "error": { "code", "message", "requestId" }
 
 Bei jedem Merge auf `main` baut die Pipeline ein geprüftes Image und legt es in der GitHub Container Registry ab ([`ghcr.io/eebebeebe/pizza-shop`](https://github.com/users/Eebebeebe/packages/container/package/pizza-shop)). Man braucht dafür nur Docker mit Compose v2.
 
-Das Package ist im Moment noch privat. Vorher ist also ein `docker login ghcr.io` mit einem Konto nötig, das Leserechte darauf hat. Ohne Zugang nimmt man Variante B.
-<!-- TODO(user): GHCR-Package öffentlich machen (Package settings → Change visibility → Public) und mit dem Repo verknüpfen, anonym `docker pull` prüfen, dann den Satz "derzeit privat" hier und in SCHUTZKONZEPT 1 entfernen. -->
+Das Package ist öffentlich, `docker pull` funktioniert ohne Login.
 
 ```bash
 git clone https://github.com/Eebebeebe/security-by-design.git && cd security-by-design
