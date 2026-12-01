@@ -112,21 +112,31 @@ code {
   flex-wrap: wrap;
   align-items: center;
 }
+/* Kategorie-Filter als zusammenhängende Leiste statt einzelner Pillen */
 .chips {
   display: flex;
-  gap: 0.4rem;
 }
 .chip {
-  border: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0.4rem 0.9rem;
+  font-weight: 500;
   background: var(--surface);
-  border-radius: 999px;
-  padding: 0.35rem 0.8rem;
-  cursor: pointer;
 }
-.chip.active {
-  background: var(--accent);
+.chip + .chip {
+  margin-left: -1px;
+}
+.chip:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.chip:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.chip.active,
+.chip.active:hover:not(:disabled) {
+  background: var(--text);
+  border-color: var(--text);
   color: #fff;
-  border-color: var(--accent);
+  position: relative;
 }
 
 .grid {
@@ -176,19 +186,35 @@ code {
 
 button {
   font: inherit;
-  border: 1px solid var(--line);
-  background: var(--surface);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  border: 1px solid #cbbcae;
+  background: transparent;
   color: var(--text);
-  border-radius: 8px;
-  padding: 0.5rem 0.9rem;
+  border-radius: 4px;
+  padding: 0.5rem 1rem;
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
 }
 button:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--text);
+  background: #f3ebe3;
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 button:disabled {
-  opacity: 0.5;
   cursor: not-allowed;
+  color: var(--muted);
+  border-color: var(--line);
+  background: transparent;
 }
 button.primary {
   background: var(--accent);
@@ -197,9 +223,15 @@ button.primary {
 }
 button.primary:hover:not(:disabled) {
   background: var(--accent-dark);
+  border-color: var(--accent-dark);
+}
+button.primary:disabled {
+  background: #e4d9cf;
+  border-color: #e4d9cf;
+  color: var(--muted);
 }
 button.small {
-  padding: 0.3rem 0.6rem;
+  padding: 0.3rem 0.65rem;
   font-size: 0.85rem;
 }
 button.link {
@@ -207,9 +239,15 @@ button.link {
   background: none;
   color: var(--accent);
   padding: 0;
+  font-weight: 500;
+}
+button.link:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
 }
 button.qty {
   padding: 0 0.5rem;
+  min-width: 1.9rem;
 }
 
 .cart {
@@ -342,15 +380,30 @@ input.num {
   border-radius: var(--radius);
   border: 1px solid var(--line);
 }
+/* Reiter statt gefüllter Buttons: aktiver Tab unterstrichen */
 .tabs {
   display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
+  gap: 1.5rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--line);
 }
-.tab.active {
-  background: var(--accent);
-  color: #fff;
-  border-color: var(--accent);
+.tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 0.6rem 0;
+  margin-bottom: -1px;
+  color: var(--muted);
+}
+.tab:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+  border-bottom-color: #cbbcae;
+}
+.tab.active,
+.tab.active:hover:not(:disabled) {
+  color: var(--text);
+  border-bottom-color: var(--accent);
 }
 .table {
   width: 100%;
