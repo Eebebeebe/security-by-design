@@ -1,4 +1,6 @@
-# Datenfluss & Vertrauensgrenzen
+# Datenfluss und Vertrauensgrenzen
+
+Das Diagramm zeigt, welche Wege Daten durch die App nehmen und an welchen Stellen sie geprüft werden. Die Kreise ① bis ⑤ markieren die Reihenfolge der Schutzschichten in einem Request.
 
 ## Überblick
 
@@ -46,35 +48,40 @@ flowchart LR
   ERR --> LOG
 ```
 
-**Vertrauensgrenzen**
-0. **Internet → TLS-Proxy → App:** Die App spricht nur HTTP und lauscht in Compose nur auf `127.0.0.1`; TLS terminiert ein Reverse-Proxy außerhalb des Repos. `X-Forwarded-For` wird nur so vielen Hops bzw. nur den Proxy-IPs/CIDRs geglaubt, die `TRUST_PROXY` nennt (Default: keinem, `true` verweigert den Start) – sonst könnte jeder seine IP für Rate-Limits und Logs fälschen. `COOKIE_SECURE=true` + HSTS setzen voraus, dass der Proxy HTTPS anbietet.
-1. **Internet → App:** Alles aus dem Request (Body, Query, Pfad, Header, Cookies) ist unvertrauenswürdig und wird in ③ gegen eine Allowlist geprüft.
-2. **App → Datenbank:** Nur parametrisierte Queries; Spaltennamen kommen nie aus Eingaben. Die DB erzwingt zusätzlich Invarianten (Bestand ≥ 0, Preis > 0, gültige Status).
-3. **App → Log:** Geheimnisse (Passwort, Token, Cookie) und Telefonnummer werden geschwärzt, Kundendaten (Name, Adresse) nicht geloggt. Client-IP und Benutzername (Admin, Fehl-Login) werden bewusst geloggt (Angriffserkennung, Audit), Aufbewahrung über die Log-Rotation begrenzt ([SCHUTZKONZEPT 4.1](SCHUTZKONZEPT.md#41-strukturierte-maschinenlesbare-logs)). Steuerzeichen werden schon bei der Validierung abgelehnt (Log-Injection).
-4. **Server → Browser:** Ausgabe nur als JSON; das Frontend fügt Daten ausschließlich per `textContent` ein, die CSP verbietet Inline-Skripte.
+## Vertrauensgrenzen
+
+**0. Internet → TLS-Proxy → App.** Die App spricht nur HTTP und lauscht unter Compose nur auf `127.0.0.1`. TLS übernimmt ein Reverse-Proxy, der nicht Teil des Repos ist. Den Header `X-Forwarded-For` glaubt die App nur so vielen Hops oder nur den Proxy-IPs bzw. CIDRs, die in `TRUST_PROXY` stehen. Standardmäßig ist das keiner, und `true` verhindert den Start. Sonst könnte jeder seine IP fälschen und damit Rate-Limits und Logs aushebeln. `COOKIE_SECURE=true` und HSTS funktionieren nur, wenn der Proxy HTTPS anbietet.
+
+**1. Internet → App.** Alles, was im Request steckt, ist nicht vertrauenswürdig: Body, Query, Pfad, Header und Cookies. In Schritt ③ wird alles gegen eine Allowlist geprüft.
+
+**2. App → Datenbank.** Es gibt nur parametrisierte Queries, Spaltennamen kommen nie aus Eingaben. Die Datenbank sichert zusätzlich ihre eigenen Regeln ab: Bestand ≥ 0, Preis > 0 und nur gültige Status.
+
+**3. App → Log.** Geheimnisse wie Passwort, Token und Cookie werden geschwärzt, ebenso die Telefonnummer. Name und Adresse von Kunden loggen wir gar nicht. Client-IP und Benutzername (Admin, Fehl-Login) loggen wir dagegen absichtlich, um Angriffe zu erkennen und für das Audit. Wie lange sie bleiben, begrenzt die Log-Rotation ([Schutzkonzept 4.1](SCHUTZKONZEPT.md#41-strukturierte-maschinenlesbare-logs)). Steuerzeichen lehnt schon die Validierung ab, damit niemand gefälschte Zeilen ins Log schreiben kann.
+
+**4. Server → Browser.** Der Server antwortet nur mit JSON. Das Frontend fügt Daten ausschließlich per `textContent` ein, und die CSP verbietet Inline-Skripte.
 
 ## Schutzbedürftige Datenflüsse
 
-| # | Fluss | Daten | Eingangsprüfung | Senke | Schutz |
+| # | Fluss | Daten | Eingangsprüfung | Ziel | Schutz |
 |---|---|---|---|---|---|
-| F1 | Kunde → `POST /api/orders` → `orders`, `order_items`, `products.stock` | Name, Adresse, Telefon, Produkt-IDs, Mengen | `createOrderBody` (strict, Längen, Regex, Menge 1–20, Duplikate) | Postgres (Transaktion) | Preise nur aus DB (keine Preismanipulation), `SELECT … FOR UPDATE` (kein Überverkauf), atomar (alles oder nichts) |
-| F2 | Server → Kunde: Tracking-Token | 256-Bit-Zufallstoken | – | Antwort (einmalig) | Nur SHA-256-Hash gespeichert |
-| F3 | Kunde → `GET /api/orders/:id` | Order-UUID, Token (Header) | `uuidParam`, `orderTokenHeader` | Postgres | Timing-sicherer Hash-Vergleich, gleiche 404 für „falsches Token“ und „existiert nicht“ (IDOR), keine Personendaten in der Antwort |
-| F4 | Admin → `POST /api/admin/login` | Benutzername, Passwort | `loginBody` | Postgres `admin_users` | scrypt-Hash, Dummy-Hash gegen User-Enumeration, Rate-Limit, gleiche Fehlermeldung |
-| F5 | Server → Admin: Session | 256-Bit-Token | – | Cookie | `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/admin`; DB speichert nur Hash; Ablauf + serverseitiger Logout |
-| F6 | Admin → Sortiment/Bestand/Status | Produktdaten, Bestandswerte, Status | `createProductBody`, `updateProductBody`, `stockBody`, `orderStatusBody` | Postgres | Session-Pflicht, CSRF-Schutz, Allowlist-Spalten-Mapping, Zustandsautomat, Audit-Log |
-| F7 | Kunde → `GET /api/products?q=` | Suchbegriff | `productListQuery` (≤ 50 Zeichen, keine Steuerzeichen) | Postgres `ILIKE` | Parameter + escapte Wildcards |
-| F8 | App → Logs | Request-Metadaten inkl. Client-IP, Benutzername (Admin/Fehl-Login), Fehler, Audit | – | STDOUT/Datei | Pfad ohne Query-String, Redaction, keine Kundendaten in Fach-Events, Rotation begrenzt die Aufbewahrung |
-| F9 | Admin → `GET /api/admin/orders?status=&limit=` | **liest** Name, Adresse, PLZ, Ort, Telefon aller Bestellungen | `adminOrdersQuery` (Status-Enum, `limit` 1–100) | Antwort an Admin-Browser | Session-Pflicht, `Cache-Control: no-store`, nur parametrisierte SQL; im Log nur `http.request` mit Admin-Name und Pfad (ohne Query), kein eigenes `audit`-Event für Lesezugriffe (Restrisiko, [SCHUTZKONZEPT §6](SCHUTZKONZEPT.md#6-restrisiken--nächste-schritte)) |
-| F10 | Monitoring → `/healthz`, `/readyz` | Status, Checks (`database`, `migrations`), `uptimeSec` | – (keine Eingaben) | Postgres (`/readyz`) | öffentlich und bewusst ungedrosselt; `/readyz`-Ergebnis 1 s wiederverwendet, gleichzeitige Aufrufe teilen sich einen Check (höchstens ein DB-Check pro Sekunde), 2-s-Timeout; Fehlerursache (`reason`) nur im Log, nicht in der Antwort |
+| F1 | Kunde → `POST /api/orders` → `orders`, `order_items`, `products.stock` | Name, Adresse, Telefon, Produkt-IDs, Mengen | `createOrderBody`: strict, Längen, Regex, Menge 1–20, keine Duplikate | Postgres (Transaktion) | Preise kommen nur aus der DB, Kunden können sie also nicht manipulieren. `SELECT … FOR UPDATE` verhindert Überverkauf. Die Bestellung wird ganz oder gar nicht gespeichert. |
+| F2 | Server → Kunde: Tracking-Token | 256-Bit-Zufallstoken | – | Antwort (nur einmal) | Gespeichert wird nur der SHA-256-Hash. |
+| F3 | Kunde → `GET /api/orders/:id` | Bestell-UUID, Token im Header | `uuidParam`, `orderTokenHeader` | Postgres | Hash-Vergleich in konstanter Zeit. „Falsches Token“ und „gibt es nicht“ liefern dieselbe 404, damit niemand fremde Bestellungen erraten kann (IDOR). Die Antwort enthält keine Personendaten. |
+| F4 | Admin → `POST /api/admin/login` | Benutzername, Passwort | `loginBody` | Postgres `admin_users` | scrypt-Hash. Auch bei unbekanntem Benutzer wird ein Dummy-Hash berechnet, damit man an der Antwortzeit nicht erkennt, ob es ihn gibt. Dazu Rate-Limit und immer dieselbe Fehlermeldung. |
+| F5 | Server → Admin: Session | 256-Bit-Token | – | Cookie | `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/api/admin`. Die DB speichert nur den Hash. Sitzungen laufen ab und werden beim Logout auch serverseitig beendet. |
+| F6 | Admin → Sortiment, Bestand, Status | Produktdaten, Bestandswerte, Status | `createProductBody`, `updateProductBody`, `stockBody`, `orderStatusBody` | Postgres | Nur mit Session, mit CSRF-Schutz. Spalten werden über eine feste Zuordnung gewählt. Der Status folgt einem Zustandsautomaten, jede Änderung kommt ins Audit-Log. |
+| F7 | Kunde → `GET /api/products?q=` | Suchbegriff | `productListQuery`: höchstens 50 Zeichen, keine Steuerzeichen | Postgres `ILIKE` | Als Parameter übergeben, Platzhalterzeichen werden maskiert. |
+| F8 | App → Logs | Request-Metadaten mit Client-IP, Benutzername (Admin oder Fehl-Login), Fehler, Audit | – | STDOUT/Datei | Pfad ohne Query-String, Schwärzung, keine Kundendaten in Fach-Events. Die Rotation begrenzt die Aufbewahrung. |
+| F9 | Admin → `GET /api/admin/orders?status=&limit=` | **liest** Name, Adresse, PLZ, Ort und Telefon aller Bestellungen | `adminOrdersQuery`: Status aus fester Liste, `limit` 1–100 | Antwort an den Admin-Browser | Nur mit Session, `Cache-Control: no-store`, nur parametrisierte SQL. Im Log steht nur `http.request` mit Admin-Name und Pfad (ohne Query). Für Lesezugriffe gibt es kein eigenes `audit`-Event, das ist ein bekanntes Restrisiko ([Schutzkonzept §6](SCHUTZKONZEPT.md#6-restrisiken--nächste-schritte)). |
+| F10 | Monitoring → `/healthz`, `/readyz` | Status, Checks (`database`, `migrations`), `uptimeSec` | – (keine Eingaben) | Postgres (`/readyz`) | Öffentlich und absichtlich nicht gedrosselt. Das Ergebnis von `/readyz` wird eine Sekunde wiederverwendet, gleichzeitige Aufrufe teilen sich einen Check. So gibt es höchstens einen DB-Check pro Sekunde, mit 2 Sekunden Timeout. Den Fehlergrund (`reason`) gibt es nur im Log, nicht in der Antwort. |
 
 ## Wo die Prüfungen im Code liegen
 
 - Eingabe-Schemas: [`src/schemas/index.ts`](../src/schemas/index.ts)
 - Konfiguration: [`src/config.ts`](../src/config.ts)
-- Middleware-Reihenfolge: [`src/app.ts`](../src/app.ts)
-- Admin-Schutz/CSRF: [`src/middleware/auth.ts`](../src/middleware/auth.ts)
+- Reihenfolge der Middleware: [`src/app.ts`](../src/app.ts)
+- Admin-Schutz und CSRF: [`src/middleware/auth.ts`](../src/middleware/auth.ts)
 - Fehlerbehandlung: [`src/middleware/errorHandler.ts`](../src/middleware/errorHandler.ts), [`src/errors.ts`](../src/errors.ts)
 - Bestelllogik: [`src/services/orderService.ts`](../src/services/orderService.ts)
 - Health-Endpunkte: [`src/health.ts`](../src/health.ts)
-- DB-Constraints: [`db/migrations/001_init.sql`](../db/migrations/001_init.sql)
+- Regeln in der Datenbank: [`db/migrations/001_init.sql`](../db/migrations/001_init.sql)
