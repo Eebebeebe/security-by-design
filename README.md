@@ -1,17 +1,19 @@
-# 🍕 Pizzeria Sicher – Security-by-Design-Webshop
+# Pizzeria Sicher – ein Webshop nach Security by Design
 
 [![CI](https://github.com/Eebebeebe/security-by-design/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Eebebeebe/security-by-design/actions/workflows/ci.yml?query=branch%3Adev)
 [![Security](https://github.com/Eebebeebe/security-by-design/actions/workflows/security.yml/badge.svg?branch=dev)](https://github.com/Eebebeebe/security-by-design/actions/workflows/security.yml?query=branch%3Adev)
 [![Release](https://github.com/Eebebeebe/security-by-design/actions/workflows/release.yml/badge.svg)](https://github.com/Eebebeebe/security-by-design/actions/workflows/release.yml)
 
-Ein kleiner Pizza-Webshop (Web-API + Website + PostgreSQL), an dem **DevSecOps- und Security-by-Design-Maßnahmen** praktisch umgesetzt und nachgewiesen werden. Die App ist bewusst überschaubar, bietet aber echte Angriffsfläche: Eingaben, Datenflüsse in eine Datenbank, eine Bestandslogik mit Nebenläufigkeit und einen geschützten Admin-Bereich.
+Ein kleiner Pizza-Webshop mit Web-API, Website und PostgreSQL. An ihm zeigen wir, wie sich DevSecOps- und Security-by-Design-Maßnahmen in der Praxis umsetzen und nachweisen lassen. Die App ist mit Absicht überschaubar, hat aber eine echte Angriffsfläche: Benutzereingaben, Daten, die in eine Datenbank fließen, eine Bestandslogik, bei der Bestellungen gleichzeitig eintreffen können, und einen geschützten Admin-Bereich.
 
-➡️ **Schutzkonzept (Prüfungsdokument):** [docs/SCHUTZKONZEPT.md](docs/SCHUTZKONZEPT.md)
-➡️ **Datenfluss & Vertrauensgrenzen:** [docs/datenfluss.md](docs/datenfluss.md)
-➡️ **Nachweise:** [docs/evidence/](docs/evidence/README.md)
-➡️ **Präsentation (Gliederung):** [docs/PRAESENTATION.md](docs/PRAESENTATION.md)
+Weitere Dokumente:
 
-**Schnellstart:** `cp .env.example .env` (Passwörter setzen) → `docker compose up -d` (Release-Image; das GHCR-Package ist derzeit privat → vorher `docker login ghcr.io` oder [Variante B](#variante-b-selbst-bauen)) → `./scripts/healthcheck.sh` → Shop auf <http://localhost:3000>, Admin auf <http://localhost:3000/admin.html>. Details: [Installation](#installation), API per `curl`: [Ausprobieren](#ausprobieren-per-curl).
+- [Schutzkonzept](docs/SCHUTZKONZEPT.md) – das eigentliche Prüfungsdokument
+- [Datenfluss und Vertrauensgrenzen](docs/datenfluss.md)
+- [Nachweise](docs/evidence/README.md)
+- [Gliederung der Präsentation](docs/PRAESENTATION.md)
+
+**Schnellstart:** `cp .env.example .env` und in der `.env` die Passwörter setzen, dann `docker compose up -d` und zum Prüfen `./scripts/healthcheck.sh`. Danach läuft der Shop auf <http://localhost:3000> und der Admin-Bereich auf <http://localhost:3000/admin.html>. Das Release-Image liegt in einem noch privaten GHCR-Package. Ohne `docker login ghcr.io` also besser [selbst bauen](#variante-b-selbst-bauen). Mehr dazu unter [Installation](#installation), die API zum Ausprobieren unter [Ausprobieren per curl](#ausprobieren-per-curl).
 
 ## Team
 
@@ -21,22 +23,22 @@ Ein kleiner Pizza-Webshop (Web-API + Website + PostgreSQL), an dem **DevSecOps- 
 | TODO | TODO | TODO |
 <!-- TODO(user): Namen, GitHub-Handles und Schwerpunkte (z.B. Feld 2 / Feld 4 / Präsentationsteil) eintragen; jedes Teammitglied muss einen Beitrag haben. -->
 
----
-
-## Was kann die App?
+## Was die App kann
 
 ### Shop (öffentlich) – `http://localhost:3000`
-- Speisekarte mit Suche und Kategorien (Pizza, Getränke, Desserts). Angezeigt werden nur Produkte, die **im Sortiment** sind und **Bestand** haben.
-- Warenkorb und Bestellung mit Lieferadresse. Preise und Summe berechnet **ausschließlich der Server**.
-- Nach der Bestellung: Bestellnummer + geheimer **Tracking-Code**. Damit lässt sich der Status abfragen (Eingegangen → Im Ofen → Unterwegs → Geliefert).
 
-### Admin-Panel – `http://localhost:3000/admin.html`
-- Login (Benutzer/Passwort aus der Konfiguration, Session-Cookie, Brute-Force-Bremse).
-- **Sortiment:** Produkte anlegen, bearbeiten, **aus dem Sortiment nehmen** und wieder aufnehmen.
-- **Bestandskontrolle:** Bestand setzen oder relativ anpassen (z.B. +10 nach Lieferung). Bestand kann nie negativ werden.
-- **Bestellungen:** Liste mit Kundendaten, Statuswechsel nach festem Ablauf; Stornierung bucht den Bestand automatisch zurück.
-- Jede Admin-Aktion erzeugt einen Audit-Log-Eintrag (wer, was, vorher/nachher).
-- **Logs:** Auszug aus der Logdatei des Containers, getrennt nach **Sicherheit**, **Fehler**, **Status** (z.B. Heartbeats) und **Anfragen** (siehe [Logs](#logs)). Das vollständige Log bleibt unverändert unter `docker compose logs -f app`.
+- Speisekarte mit Suche und den Kategorien Pizza, Getränke und Desserts. Es erscheinen nur Produkte, die im Sortiment sind und noch Bestand haben.
+- Warenkorb und Bestellung mit Lieferadresse. Preise und Summe rechnet allein der Server aus.
+- Nach der Bestellung bekommt man eine Bestellnummer und einen geheimen Tracking-Code. Damit lässt sich der Status abfragen: Eingegangen, Im Ofen, Unterwegs, Geliefert.
+
+### Admin-Bereich – `http://localhost:3000/admin.html`
+
+- Anmeldung mit Benutzer und Passwort aus der Konfiguration. Die Sitzung läuft über ein Cookie, zu viele Fehlversuche werden gebremst.
+- Sortiment: Produkte anlegen, bearbeiten, aus dem Sortiment nehmen und wieder aufnehmen.
+- Bestand: auf einen Wert setzen oder anpassen, etwa +10 nach einer Lieferung. Negativ werden kann er nicht.
+- Bestellungen: Liste mit Kundendaten. Der Status lässt sich nur in fester Reihenfolge ändern. Bei einer Stornierung wird der Bestand automatisch zurückgebucht.
+- Jede Admin-Aktion landet im Audit-Log: wer was geändert hat, mit dem Wert vorher und nachher.
+- Logs: ein Auszug aus der Logdatei des Containers, aufgeteilt in Sicherheit, Fehler, Status (z.B. Heartbeats) und Anfragen (siehe [Logs](#logs)). Das komplette Log gibt es weiterhin mit `docker compose logs -f app`.
 
 ### API (Auszug)
 
@@ -54,16 +56,15 @@ Ein kleiner Pizza-Webshop (Web-API + Website + PostgreSQL), an dem **DevSecOps- 
 | GET | `/api/admin/me` | angemeldeter Admin (Session prüfen) | Admin-Session |
 | GET | `/healthz` · `/readyz` | Liveness / Readiness | öffentlich |
 
-Fehler kommen immer im Format `{ "error": { "code", "message", "requestId" } }` – die `requestId` findet sich im Log wieder.
-
----
+Fehler haben immer dieselbe Form: `{ "error": { "code", "message", "requestId" } }`. Über die `requestId` findet man den passenden Eintrag im Log.
 
 ## Installation
 
 ### Variante A: Fertiges Image aus der Registry (empfohlen)
 
-Jeder Merge auf `main` veröffentlicht automatisch ein geprüftes Image nach GitHub Container Registry ([`ghcr.io/eebebeebe/pizza-shop`](https://github.com/users/Eebebeebe/packages/container/package/pizza-shop)).
-Voraussetzung: Docker mit Compose v2. Das Package ist derzeit **privat**: vorher `docker login ghcr.io` mit einem Konto, das Leserecht auf das Package hat; ohne Zugang Variante B.
+Bei jedem Merge auf `main` baut die Pipeline ein geprüftes Image und legt es in der GitHub Container Registry ab ([`ghcr.io/eebebeebe/pizza-shop`](https://github.com/users/Eebebeebe/packages/container/package/pizza-shop)). Man braucht dafür nur Docker mit Compose v2.
+
+Das Package ist im Moment noch privat. Vorher ist also ein `docker login ghcr.io` mit einem Konto nötig, das Leserechte darauf hat. Ohne Zugang nimmt man Variante B.
 <!-- TODO(user): GHCR-Package öffentlich machen (Package settings → Change visibility → Public) und mit dem Repo verknüpfen, anonym `docker pull` prüfen, dann den Satz "derzeit privat" hier und in SCHUTZKONZEPT 1 entfernen. -->
 
 ```bash
@@ -78,7 +79,7 @@ docker compose up -d
 ./scripts/healthcheck.sh          # -> HEALTHY   (Windows: .\scripts\healthcheck.ps1)
 ```
 
-Unter Windows ohne `openssl` erzeugen diese PowerShell-Befehle gleichwertige Zufallswerte (24 Byte, PowerShell 5.1 und 7):
+Unter Windows gibt es meist kein `openssl`. Diese PowerShell-Befehle erzeugen genauso gute Zufallswerte (24 Byte, läuft in PowerShell 5.1 und 7):
 
 ```powershell
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -86,16 +87,18 @@ $b = New-Object byte[] 24; $rng.GetBytes($b); ($b | ForEach-Object { $_.ToString
 $b = New-Object byte[] 24; $rng.GetBytes($b); [Convert]::ToBase64String($b)  # base64 -> ADMIN_PASSWORD
 ```
 
-Ohne `git clone`: Jedes Release hängt `docker-compose.yml` und `env.example` an, in denen `APP_IMAGE` bereits auf Tag + Digest dieses Releases steht. Die Befehle stehen in den Release-Notizen (`curl` beider Dateien, `.env` anlegen, `docker compose up -d --wait`). <!-- TODO(user): gilt ab dem ersten Release-Lauf nach dem Merge dieser release.yml auf main; dann Link auf /releases/latest prüfen. -->
+Es geht auch ohne `git clone`: An jedem Release hängen eine `docker-compose.yml` und eine `env.example`, in denen `APP_IMAGE` schon auf Tag und Digest dieses Releases steht. Die nötigen Befehle stehen in den Release-Notizen (beide Dateien mit `curl` laden, `.env` anlegen, `docker compose up -d --wait`). <!-- TODO(user): gilt ab dem ersten Release-Lauf nach dem Merge dieser release.yml auf main; dann Link auf /releases/latest prüfen. -->
 
 Shop: <http://localhost:3000> · Admin: <http://localhost:3000/admin.html>
 
-> Ohne starkes `ADMIN_PASSWORD` (und in Produktion ohne starkes DB-Passwort, also nicht mit dem Platzhalter aus `.env.example`) startet der Container absichtlich **nicht** (Exit-Code 78, Log-Event `app.config.invalid`).
-> Das Image wird immer mit Tag **und** Digest referenziert (`ghcr.io/eebebeebe/pizza-shop:v1.0.0-build.2@sha256:a098…`), nie über das veränderliche `latest`.
+Zwei Dinge sind Absicht:
+
+- Ohne starkes `ADMIN_PASSWORD` startet der Container nicht. In Produktion gilt das auch für das Datenbank-Passwort, der Platzhalter aus `.env.example` reicht also nicht. Die App beendet sich dann mit Exit-Code 78 und schreibt das Log-Event `app.config.invalid`.
+- Das Image wird immer mit Tag und Digest angegeben, z.B. `ghcr.io/eebebeebe/pizza-shop:v1.0.0-build.2@sha256:a098…`, nie über `latest`, weil sich `latest` jederzeit ändern kann.
 
 ### Variante B: Selbst bauen
 
-Voraussetzung: Node.js 24.22.3 + npm (`.nvmrc`; `build.sh` führt vorher Lint, Tests und Audit aus) und Docker mit buildx und Compose v2.
+Dafür braucht man Node.js 24.22.3 mit npm (siehe `.nvmrc`) und Docker mit buildx und Compose v2. Node ist nötig, weil `build.sh` vor dem Bauen Lint, Tests und Audit laufen lässt.
 
 ```bash
 cp .env.example .env              # Passwörter setzen
@@ -105,11 +108,16 @@ APP_IMAGE=pizza-shop:local docker compose up -d
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-`docker-compose.yml` selbst enthält kein `build:`: Schlägt der Pull des Release-Images fehl, bricht Compose ab, statt still lokal zu bauen. `scripts/build.sh` braucht Docker mit buildx und bricht ab, wenn `node --version` nicht `.nvmrc` entspricht (`ALLOW_NODE_MISMATCH=1` macht daraus eine Warnung). `npm audit` läuft mit denselben Flags wie im CI, dazu `npm audit signatures`. `scripts/build.sh --no-checks` baut nur das Image, `--help` zeigt alle Optionen. `IMAGE=…` ändert den Image-Namen. Das Image wird mit dem Git-Commit getaggt (`pizza-shop:<sha>`).
+Ein paar Details dazu:
 
-### Variante C: Lokale Entwicklung (ohne Docker für die App)
+- In der `docker-compose.yml` selbst steht kein `build:`. Wenn das Release-Image nicht geladen werden kann, bricht Compose deshalb ab, statt heimlich lokal zu bauen.
+- `scripts/build.sh` braucht Docker mit buildx. Es bricht ab, wenn `node --version` nicht zur `.nvmrc` passt. Mit `ALLOW_NODE_MISMATCH=1` wird daraus nur eine Warnung.
+- `npm audit` läuft mit denselben Optionen wie in der CI, dazu kommt `npm audit signatures`.
+- `scripts/build.sh --no-checks` baut nur das Image, `--help` zeigt alle Optionen. Mit `IMAGE=…` lässt sich der Image-Name ändern. Getaggt wird das Image mit dem Git-Commit (`pizza-shop:<sha>`).
 
-Benötigt Node.js 24.22.3 (`.nvmrc`, identisch mit dem Basis-Image im `Dockerfile`) und eine PostgreSQL-Instanz.
+### Variante C: Lokale Entwicklung (App ohne Docker)
+
+Hier braucht man Node.js 24.22.3 (dieselbe Version wie im Basis-Image des `Dockerfile`) und eine PostgreSQL-Datenbank.
 
 ```bash
 npm ci
@@ -136,77 +144,74 @@ curl -s -b jar $B/api/admin/me
 curl -s -b jar "$B/api/admin/orders?limit=5"
 ```
 
-Ungültige Eingaben (z.B. `"quantity": -1` oder ein Feld `priceCents`) ⇒ `400 VALIDATION_FAILED`, ohne Datenbankzugriff.
+Bei ungültigen Eingaben, etwa `"quantity": -1` oder einem zusätzlichen Feld `priceCents`, kommt `400 VALIDATION_FAILED` zurück. Die Datenbank wird dabei gar nicht erst angefragt.
 
 ### Konfiguration
 
 | Variable | Default | Bedeutung |
 |---|---|---|
-| `DATABASE_URL` | – (Pflicht) | `postgres://user:pw@host:5432/db`; bei `NODE_ENV=production` muss ein enthaltenes Passwort die Regeln für `ADMIN_PASSWORD` erfüllen (in `development`/`test` nicht geprüft) |
-| `ADMIN_PASSWORD` | – (Pflicht, stark) | Initiales Admin-Passwort (nur beim ersten Start gesetzt). In jeder Umgebung geprüft: ≥ 12 Zeichen, kein Platzhalter/Standardwort, keine Wiederholungen/Folgen, geschätzt ≥ 64 Bit ([`src/config.ts`](src/config.ts)) |
+| `DATABASE_URL` | – (Pflicht) | `postgres://user:pw@host:5432/db`. Bei `NODE_ENV=production` muss ein enthaltenes Passwort dieselben Regeln erfüllen wie `ADMIN_PASSWORD`. In `development` und `test` wird es nicht geprüft. |
+| `ADMIN_PASSWORD` | – (Pflicht, stark) | Admin-Passwort für den ersten Start. Wird immer geprüft: mindestens 12 Zeichen, kein Platzhalter oder Standardwort, keine Wiederholungen oder Folgen, geschätzt mindestens 64 Bit ([`src/config.ts`](src/config.ts)). |
 | `ADMIN_USERNAME` | `admin` | Admin-Benutzername |
 | `PORT` | `3000` | HTTP-Port |
-| `COOKIE_SECURE` | `true` | Session-Cookie nur über HTTPS (localhost ist für Browser ausgenommen) |
-| `TRUST_PROXY` | `false` | Welchen Proxys `X-Forwarded-For` geglaubt wird (Client-IP für Rate-Limits/Logs): `false`, Hop-Anzahl `1`–`5` (Compose hinter einem TLS-Proxy: `1`) oder kommagetrennte Proxy-IPs/CIDRs. `true` wird abgewiesen (IP fälschbar) |
-| `SESSION_TTL_MINUTES` | `60` | Lebensdauer der Admin-Session |
-| `LOG_LEVEL` | `info` | `fatal`…`trace` |
-| `LOG_FILE` | – | Zusätzlich JSON-Logs in diese Datei (Compose: `/var/log/pizza/app.log`) |
+| `COOKIE_SECURE` | `true` | Session-Cookie nur über HTTPS. Für localhost machen Browser eine Ausnahme. |
+| `TRUST_PROXY` | `false` | Welchen Proxys die App beim Header `X-Forwarded-For` glaubt. Daraus ergibt sich die Client-IP für Rate-Limits und Logs. Erlaubt sind `false`, eine Hop-Anzahl von `1` bis `5` (Compose hinter einem TLS-Proxy: `1`) oder eine kommagetrennte Liste von Proxy-IPs bzw. CIDRs. `true` wird abgelehnt, weil dann jeder seine IP fälschen könnte. |
+| `SESSION_TTL_MINUTES` | `60` | Wie lange eine Admin-Sitzung gilt |
+| `LOG_LEVEL` | `info` | `fatal` bis `trace` |
+| `LOG_FILE` | – | Schreibt die JSON-Logs zusätzlich in diese Datei (Compose: `/var/log/pizza/app.log`) |
 | `HEARTBEAT_INTERVAL_MS` | `30000` | Abstand der Health-Heartbeats im Log |
-| `LOGIN_RATE_LIMIT` | `10` | Login-Fehlversuche pro IP + Benutzername und 15 min; pro IP insgesamt das 5-Fache. Erfolgreiche Logins zählen nicht |
+| `LOGIN_RATE_LIMIT` | `10` | Erlaubte Fehlversuche beim Login pro IP und Benutzername in 15 Minuten. Pro IP insgesamt das Fünffache. Erfolgreiche Logins zählen nicht mit. |
 
-Jede Variable wird beim Start validiert; ungültige Werte → kein Start (Fail Fast).
+Die App prüft alle Variablen beim Start. Ist ein Wert ungültig, startet sie nicht (Fail Fast).
 
----
-
-## Entwicklung & Qualitätssicherung
+## Entwicklung und Qualitätssicherung
 
 | Befehl | Zweck |
 |---|---|
-| `npm run lint` | ESLint inkl. `eslint-plugin-security` und XSS-Regeln fürs Frontend |
-| `npm run typecheck` | TypeScript (strict) statisch prüfen |
-| `npm run test:unit` | Unit-Tests (ohne DB) |
-| `npm test` | Alle Tests, braucht `DATABASE_URL` auf eine **leere Test-DB** |
-| `npm run test:coverage` | Alle Tests mit Code-Abdeckung (v8) für `src/`; Bericht in `coverage/` (`index.html`, nicht versioniert). Mindestwerte in `vitest.config.ts` – darunter Exit ≠ 0. Braucht wie `npm test` Postgres |
-| `npm run test:report` | Tests + Markdown-Bericht nach `docs/evidence/testing/testbericht.md` (auch bei roten Tests) |
-| `npm run sast` | Semgrep wie im CI (gepinntes Image, braucht Docker): erst Regeltests (`tests/semgrep/`), dann Scan |
+| `npm run lint` | ESLint mit `eslint-plugin-security` und XSS-Regeln für das Frontend |
+| `npm run typecheck` | TypeScript im Strict-Modus prüfen |
+| `npm run test:unit` | Unit-Tests, ohne Datenbank |
+| `npm test` | Alle Tests. Braucht eine `DATABASE_URL`, die auf eine leere Test-Datenbank zeigt. |
+| `npm run test:coverage` | Alle Tests mit Code-Abdeckung (v8) für `src/`. Der Bericht landet in `coverage/` (`index.html`, nicht im Repo). Die Mindestwerte stehen in `vitest.config.ts`, darunter schlägt der Lauf fehl. Braucht wie `npm test` eine Postgres. |
+| `npm run test:report` | Tests ausführen und einen Markdown-Bericht nach `docs/evidence/testing/testbericht.md` schreiben, auch wenn Tests rot sind |
+| `npm run sast` | Semgrep wie in der CI, mit dem gepinnten Image (braucht Docker). Zuerst laufen die Regeltests in `tests/semgrep/`, dann der Scan. |
 | `npm run audit` | Abhängigkeiten auf bekannte Schwachstellen prüfen |
-| `npm run sbom` | SBOM (CycloneDX) der Laufzeit-Abhängigkeiten lokal erzeugen |
-| `npm run deps:update` | Abhängigkeiten im erlaubten SemVer-Bereich aktualisieren + Audit |
-| `npm run demo-branches` | Demo-Branches mit absichtlichen Fehlern für Positivtests anlegen (nur die ausgegebenen `demo/*`-Branches per Namen pushen, nie `--all`; `demo/secret-leak` danach löschen) |
+| `npm run sbom` | SBOM (CycloneDX) der Laufzeit-Abhängigkeiten erzeugen |
+| `npm run deps:update` | Abhängigkeiten innerhalb des erlaubten SemVer-Bereichs aktualisieren, danach Audit |
+| `npm run demo-branches` | Demo-Branches mit absichtlich eingebauten Fehlern für die Positivtests anlegen. Nur die ausgegebenen `demo/*`-Branches einzeln pushen, nie mit `--all`. `demo/secret-leak` danach wieder löschen. |
 
-Ein **pre-commit Hook** (husky) führt gitleaks (falls installiert), ESLint und den Typcheck aus. Er ist nur Komfort (schnelles Feedback, mit `--no-verify` umgehbar); verbindliches Gate ist die CI.
+Vor jedem Commit führt ein Hook (husky) gitleaks aus, sofern installiert, außerdem ESLint und den Typcheck. Das ist nur eine Hilfe für schnelles Feedback und lässt sich mit `--no-verify` umgehen. Verbindlich ist die CI.
 
 ### CI/CD (GitHub Actions)
 
-| Workflow | Trigger | Inhalt |
+| Workflow | Wann | Was |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | PR, Push auf `dev` und `demo/**` (Feature-Branches nur per PR) | Pinning-Check, Lockfile-Check, Lint, Typcheck, `npm audit`, Signaturen, Tests gegen Postgres, Docker-Build, Trivy (Report als Artefakt + Job-Summary), Fail-Fast-Smoke-Test |
-| [`security.yml`](.github/workflows/security.yml) | PR, Push auf `dev` und `demo/**`, wöchentlich | Semgrep (Regeltests + SAST, SARIF → Security-Tab), CodeQL, gitleaks (`gitleaks git`, gesamte Historie aller Branches) |
-| [`release.yml`](.github/workflows/release.yml) | Push/Merge auf `main` (manuell nur auf `main`) | alle Gates aus ci + security → Image bauen → Smoke-Test mit Postgres (`compose up --wait` + `healthcheck.sh`) → Push (nur sha-Tag) → Trivy + SBOM auf genau diesen Digest → Tags `vX-build.N`/`latest` → GitHub-Release mit SBOM, Scan-Report, `docker-compose.yml` + `env.example` (Tag + Digest); Rechte je Job minimal |
-| [`weekly-scan.yml`](.github/workflows/weekly-scan.yml) | wöchentlich, manuell | `npm audit` auf `main`, Trivy auf das Image des neuesten Releases (per Digest) – findet neue CVEs ohne Code-Änderung |
-| [`dependabot.yml`](.github/dependabot.yml) | wöchentlich / on-demand | Update-PRs für npm, Node-Basis-Image (Dockerfile), Postgres (Compose), Actions |
+| [`ci.yml`](.github/workflows/ci.yml) | bei PRs und Pushes auf `dev` und `demo/**` (Feature-Branches nur per PR) | Pinning- und Lockfile-Check, Lint, Typcheck, `npm audit`, Signaturen, Tests gegen Postgres, Docker-Build, Trivy (Bericht als Artefakt und in der Job-Zusammenfassung), Smoke-Test für Fail Fast |
+| [`security.yml`](.github/workflows/security.yml) | bei PRs, Pushes auf `dev` und `demo/**` und einmal pro Woche | Semgrep (Regeltests und SAST, Ergebnisse als SARIF im Security-Tab), CodeQL, gitleaks (`gitleaks git`) über die gesamte Historie aller Branches |
+| [`release.yml`](.github/workflows/release.yml) | bei Push oder Merge auf `main` (manuell nur auf `main`) | Alle Prüfungen aus CI und Security, dann Image bauen und mit Postgres testen (`compose up --wait` und `healthcheck.sh`). Danach wird das Image nur mit dem SHA-Tag gepusht. Trivy und SBOM laufen auf genau diesem Digest, erst dann folgen die Tags `vX-build.N` und `latest` und das GitHub-Release mit SBOM, Scan-Bericht, `docker-compose.yml` und `env.example`. Jeder Job hat nur die Rechte, die er braucht. |
+| [`weekly-scan.yml`](.github/workflows/weekly-scan.yml) | wöchentlich und manuell | `npm audit` auf `main` und Trivy auf das Image des neuesten Releases. So fallen neue Schwachstellen auch dann auf, wenn sich am Code nichts ändert. |
+| [`dependabot.yml`](.github/dependabot.yml) | wöchentlich und auf Abruf | Update-PRs für npm, das Node-Basis-Image, Postgres in Compose und die Actions |
 
-Empfohlene Repository-Einstellung: **Branch Protection für `main`** (PR erforderlich; Pflicht-Checks sind die Jobs *Lint, Typecheck, Dependency-Audit*, *Anwendungstests (Postgres)*, *Docker-Build + Image-Scan (Trivy)*, *SAST (Semgrep)*, *SAST (CodeQL, Datenfluss-Analyse)* und *Secret Scanning (gitleaks, gesamte Historie)*; dazu eine `code_scanning`-Regel, die bei CodeQL-Alerts ab *High* blockiert).
+Wir empfehlen, `main` per Branch Protection zu schützen: Änderungen nur per PR, und diese Jobs müssen grün sein: *Lint, Typecheck, Dependency-Audit*, *Anwendungstests (Postgres)*, *Docker-Build + Image-Scan (Trivy)*, *SAST (Semgrep)*, *SAST (CodeQL, Datenfluss-Analyse)* und *Secret Scanning (gitleaks, gesamte Historie)*. Dazu kommt eine `code_scanning`-Regel, die bei CodeQL-Funden ab *High* blockiert.
 <!-- TODO(user): Ruleset `main-block` (ID 27843502) entsprechend konfigurieren; erst danach als umgesetzt dokumentieren. -->
 
 ### Abhängigkeiten aktualisieren (Dependabot)
 
-- Automatisch: jeden Montag öffnet Dependabot PRs gegen `main` (npm-Dev-Tools und Actions gruppiert, Laufzeit-Pakete einzeln). Die PRs laufen durch alle Gates.
-- **On-demand:** GitHub → *Insights* → *Dependency graph* → *Dependabot* → bei einem Ökosystem *Last checked … → Check for updates*. Lokal ohne GitHub: `npm run deps:update` (nur im erlaubten SemVer-Bereich, danach `npm audit`).
-- Abweichungen vom Standard (begründet als Kommentare in [`.github/dependabot.yml`](.github/dependabot.yml)): Gruppierung; zusätzliches Ökosystem `docker-compose`; **ignoriert werden Major-Updates** von `typescript` (erst wenn typescript-eslint sie unterstützt), `@types/node` und `node` (nur zusammen mit einem Wechsel der Node-LTS) sowie `postgres` (Datenformat ändert sich → geplante Migration).
-- Von Hand (Dependabot sieht sie nicht): Images in den Workflows – Postgres-Service, Semgrep, gitleaks, BuildKit. Neuen `tag@sha256:…` eintragen, dann `bash scripts/check-pins.sh`.
-- Umgang mit Update-PRs: siehe [SCHUTZKONZEPT](docs/SCHUTZKONZEPT.md), Abschnitt 3 (*Umgang mit Update-PRs*).
-
----
+- Jeden Montag öffnet Dependabot PRs gegen `main`. Dev-Tools aus npm und die Actions kommen gesammelt, Laufzeit-Pakete einzeln. Alle PRs laufen durch dieselben Prüfungen wie normaler Code.
+- Auf Abruf geht es über GitHub: *Insights*, *Dependency graph*, *Dependabot* und dann beim jeweiligen Ökosystem *Last checked … → Check for updates*. Ohne GitHub geht es lokal mit `npm run deps:update`. Das aktualisiert nur im erlaubten SemVer-Bereich und ruft danach `npm audit` auf.
+- Wo wir vom Standard abweichen, steht mit Begründung als Kommentar in [`.github/dependabot.yml`](.github/dependabot.yml): die Gruppierung, das zusätzliche Ökosystem `docker-compose` und die ignorierten Major-Updates. Das betrifft `typescript` (erst, wenn typescript-eslint die neue Version kann), `@types/node` und `node` (nur zusammen mit einem Wechsel der Node-LTS) und `postgres` (das Datenformat ändert sich, das braucht eine geplante Migration).
+- Die Images in den Workflows sieht Dependabot nicht, also den Postgres-Service, Semgrep, gitleaks und BuildKit. Die tragen wir von Hand nach: neuen `tag@sha256:…` eintragen und `bash scripts/check-pins.sh` laufen lassen.
+- Wie wir mit Update-PRs umgehen, steht im [Schutzkonzept](docs/SCHUTZKONZEPT.md) in Abschnitt 3 unter *Umgang mit Update-PRs*.
 
 ## Betrieb
 
 ### Health Checks
-- `GET /healthz` – Prozess lebt (Liveness).
-- `GET /readyz` – Datenbank erreichbar **und** Schema aktuell (Readiness). `200` = healthy, `503` = unhealthy. Ergebnis wird 1 s wiederverwendet (gleichzeitige Probes teilen sich einen DB-Check).
-- Der Container hat einen `HEALTHCHECK` → `docker compose ps` zeigt `healthy`/`unhealthy`.
 
-**Health-Check-Skript** (für Cron, Monitoring, manuell):
+- `GET /healthz` sagt nur, ob der Prozess lebt (Liveness).
+- `GET /readyz` prüft, ob die Datenbank erreichbar und das Schema aktuell ist (Readiness). Antwort `200` heißt healthy, `503` unhealthy. Das Ergebnis wird eine Sekunde lang wiederverwendet, damit gleichzeitige Abfragen nur einen DB-Check auslösen.
+- Der Container hat einen `HEALTHCHECK`, daher zeigt `docker compose ps` direkt `healthy` oder `unhealthy`.
+
+Für Cron, Monitoring oder zum Nachsehen von Hand gibt es ein Health-Check-Skript:
 
 ```bash
 ./scripts/healthcheck.sh [URL]          # Linux/macOS/Git-Bash
@@ -214,23 +219,23 @@ Empfohlene Repository-Einstellung: **Branch Protection für `main`** (PR erforde
 docker compose exec app node dist/tools/healthcheck.js   # im Container
 ```
 
-Alle drei liefern dieselben Meldungen: `HEALTHY: Datenbank erreichbar, Schema aktuell` (Exit 0) oder `UNHEALTHY: <Grund>` (Exit 1); die Gründe und ihre Behebung stehen unter [Troubleshooting](#troubleshooting-unhealthy-beheben) (Zuordnung im Code: [`src/tools/healthVerdict.ts`](src/tools/healthVerdict.ts), Test: `tests/unit/healthcheck.test.ts`). Beispiel: [docs/evidence/logging/healthcheck-unhealthy.txt](docs/evidence/logging/healthcheck-unhealthy.txt).
+Alle drei Varianten geben dieselben Meldungen aus: `HEALTHY: Datenbank erreichbar, Schema aktuell` mit Exit-Code 0 oder `UNHEALTHY: <Grund>` mit Exit-Code 1. Was die Gründe bedeuten und wie man sie behebt, steht unter [Troubleshooting](#troubleshooting-unhealthy-beheben). Die Zuordnung im Code liegt in [`src/tools/healthVerdict.ts`](src/tools/healthVerdict.ts), getestet in `tests/unit/healthcheck.test.ts`. Ein Beispiel zeigt [docs/evidence/logging/healthcheck-unhealthy.txt](docs/evidence/logging/healthcheck-unhealthy.txt).
 
 ### Logs
 
-Die App schreibt **eine JSON-Zeile pro Ereignis** auf STDOUT (und optional in `LOG_FILE`). Jedes relevante Ereignis hat ein Feld `event`:
+Die App schreibt für jedes Ereignis eine JSON-Zeile auf STDOUT und, wenn gesetzt, zusätzlich in `LOG_FILE`. Jedes relevante Ereignis hat ein Feld `event`:
 
 | Event | Bedeutung |
 |---|---|
-| `http.request` | jede Anfrage: Methode, Pfad (ohne Query), Route, Status, Dauer, requestId, Client-IP (`ip`), bei Admin-Requests `admin` (Benutzername); Health-Probes mit `probe: true` (ok: debug, fehlgeschlagen: warn) |
-| `order.created` | Bestellung: ID, Anzahl Positionen, Summe (keine Kundendaten) |
+| `http.request` | jede Anfrage mit Methode, Pfad (ohne Query), Route, Status, Dauer, requestId und Client-IP (`ip`). Bei Admin-Requests steht der Benutzername in `admin`. Health-Probes haben `probe: true` und werden als debug geloggt, wenn sie fehlschlagen als warn. |
+| `order.created` | Bestellung mit ID, Anzahl der Positionen und Summe, ohne Kundendaten |
 | `admin.login.succeeded` / `.failed` / `.rate_limited` | Anmeldeversuche |
-| `audit` | Admin-Aktion mit `action`, vorher/nachher |
-| `health.heartbeat` | alle 30 s: healthy/unhealthy + Checks; unhealthy mit Fehlercode `reason` (z.B. `ECONNREFUSED`, `TIMEOUT`, `28P01`, `MIGRATIONS_PENDING`) |
-| `app.error.handled` / `app.error.unhandled` | erwartete / unerwartete Fehler (mit requestId) |
-| `app.started`, `app.stopping`, `app.stopped`, `app.crash`, `app.config.invalid` | Lebenszyklus |
+| `audit` | Admin-Aktion mit `action` und dem Zustand vorher und nachher |
+| `health.heartbeat` | alle 30 Sekunden healthy oder unhealthy mit den Einzel-Checks. Bei unhealthy steht der Fehlercode in `reason`, z.B. `ECONNREFUSED`, `TIMEOUT`, `28P01` oder `MIGRATIONS_PENDING`. |
+| `app.error.handled` / `app.error.unhandled` | erwartete und unerwartete Fehler, jeweils mit requestId |
+| `app.started`, `app.stopping`, `app.stopped`, `app.crash`, `app.config.invalid` | Lebenszyklus der App |
 
-**Im Admin-Panel (Tab „Logs“)** zeigt die App das Ende von `LOG_FILE` (höchstens die letzten 2 MiB) in vier Listen, neueste zuerst ([`src/services/logService.ts`](src/services/logService.ts)):
+Im Admin-Bereich zeigt der Tab „Logs“ das Ende von `LOG_FILE`, höchstens die letzten 2 MiB, in vier Listen mit den neuesten Einträgen oben ([`src/services/logService.ts`](src/services/logService.ts)):
 
 | Liste | Einträge |
 |---|---|
@@ -239,14 +244,16 @@ Die App schreibt **eine JSON-Zeile pro Ereignis** auf STDOUT (und optional in `L
 | Status | `health.heartbeat` (auch unhealthy), `app.started`/`stopping`/`stopped`, `db.migration.applied`, Health-Probes |
 | Anfragen | übrige Requests und Fachereignisse (z.B. `order.created`, Validierungsfehler) |
 
-Die Ansicht liest nur; STDOUT und damit `docker compose logs -f app` bleiben vollständig. Ohne `LOG_FILE` zeigt der Tab einen Hinweis statt Einträgen.
+Der Tab liest nur. STDOUT und damit `docker compose logs -f app` bleiben vollständig. Ist kein `LOG_FILE` gesetzt, zeigt der Tab statt Einträgen einen Hinweis.
 
-Jede Zeile trägt `instance` (zufällige ID je Prozessstart), damit Neustarts und mehrere Instanzen unterscheidbar sind. Personenbezogen sind nur die Client-IP (`http.request`) und Benutzernamen (Admin; bei `admin.login.failed` der eingegebene Name) – bewusst, zur Erkennung von Brute Force und für das Audit; begrenzt wird die Aufbewahrung durch die Rotation unten. Passwörter, Tokens, Cookies und Telefonnummern werden automatisch geschwärzt (`[REDACTED]`). Fehlerobjekte werden nur mit erlaubten Feldern geloggt (`type`, `message`, `stack`, `code`, pg-`severity`/`routine`, …) – z.B. nie der pg-Client samt Zugangsdaten.
+Jede Zeile enthält `instance`, eine zufällige ID pro Prozessstart. Daran erkennt man Neustarts und kann mehrere Instanzen auseinanderhalten.
 
-**Rotation / Aufbewahrung**
+An personenbezogenen Daten stehen nur zwei Dinge im Log: die Client-IP bei `http.request` und Benutzernamen im Admin-Bereich, bei `admin.login.failed` also auch der eingegebene Name. Das brauchen wir, um Brute-Force-Versuche zu erkennen und für das Audit. Wie lange die Daten bleiben, regelt die Rotation weiter unten. Passwörter, Tokens, Cookies und Telefonnummern werden automatisch durch `[REDACTED]` ersetzt. Von Fehlerobjekten loggen wir nur ausgewählte Felder (`type`, `message`, `stack`, `code`, bei Postgres `severity` und `routine` usw.). Der pg-Client mit seinen Zugangsdaten landet so nie im Log.
 
-- **STDOUT** (`docker compose logs`): Docker-Treiber `json-file` mit `max-size: 10m`, `max-file: 5` ⇒ höchstens ca. 50 MB je Container, Ältestes wird verworfen ([`docker-compose.yml`](docker-compose.yml)).
-- **`LOG_FILE`** (Compose: `/var/log/pizza/app.log` im Volume `pizza-shop_app-logs`): Die App rotiert diese Datei **nicht selbst**, ohne Rotation wächst sie unbegrenzt. Rotation auf dem Docker-Host mit logrotate und `copytruncate` (die App läuft weiter; sie öffnet die Datei mit `O_APPEND` und schreibt nach dem Kürzen am neuen Dateiende weiter, Test: `observability.test.ts`):
+**Rotation und Aufbewahrung**
+
+- **STDOUT** (`docker compose logs`): Der Docker-Treiber `json-file` ist auf `max-size: 10m` und `max-file: 5` eingestellt. Pro Container bleiben also höchstens etwa 50 MB, das Älteste fällt weg ([`docker-compose.yml`](docker-compose.yml)).
+- **`LOG_FILE`** (in Compose `/var/log/pizza/app.log` im Volume `pizza-shop_app-logs`): Diese Datei rotiert die App nicht selbst. Ohne Rotation wächst sie immer weiter. Wir rotieren sie auf dem Docker-Host mit logrotate und `copytruncate`. Die App läuft dabei einfach weiter: Sie öffnet die Datei mit `O_APPEND` und schreibt nach dem Kürzen am neuen Ende weiter. Das deckt `observability.test.ts` ab.
 
 ```conf
 # /etc/logrotate.d/pizza-shop – Pfad prüfen: docker volume inspect -f '{{ .Mountpoint }}' pizza-shop_app-logs
@@ -262,10 +269,10 @@ Jede Zeile trägt `instance` (zufällige ID je Prozessstart), damit Neustarts un
 }
 ```
 
-Über die Rotationsgrenze auswerten: `analyze-logs app.log.1 app.log` (mehrere Dateien, Reihenfolge egal – Einträge werden nach Zeit sortiert; `.gz`-Dateien vorher entpacken).
+Wer über die Rotationsgrenze hinweg auswerten will, gibt mehrere Dateien an: `analyze-logs app.log.1 app.log`. Die Reihenfolge ist egal, weil die Einträge nach Zeit sortiert werden. `.gz`-Dateien muss man vorher entpacken.
 <!-- TODO(user): logrotate-Konfiguration einmal auf dem Docker-Host testen: sudo logrotate -d /etc/logrotate.d/pizza-shop, dann sudo logrotate -f … und prüfen, dass app.log weiter wächst -->
 
-### Log-Auswertung (Verfügbarkeit & Fehlerquote)
+### Log-Auswertung (Verfügbarkeit und Fehlerquote)
 
 ```bash
 docker compose logs app --no-log-prefix | docker compose exec -T app node dist/tools/analyze-logs.js -
@@ -276,22 +283,30 @@ npm run analyze-logs -- logs/app.log --min-availability 99.5   # Exit 2 bei Unte
 npm run analyze-logs -- logs/app.log --until last               # archiviertes Log: nur bis zum letzten Eintrag
 ```
 
-Ergebnis: Verfügbarkeit in %, Uptime/Downtime, Heartbeat-Lücken (Prozess weg), Neustarts/Instanzen, Anzahl Requests, 5xx-Quote (ohne Health-Probes, die separat gezählt werden), Error-Events gesamt und pro Stunde, häufigste Fehler. Ausgewertet wird bis `--until` (Default: jetzt) – kommt nach dem letzten Heartbeat nichts mehr, zählt diese Zeit als Ausfall. Ungültige Optionen ⇒ Exit 64.
-Beispiel: [docs/evidence/logging/demo-outage-analyse.md](docs/evidence/logging/demo-outage-analyse.md), reproduzierbar mit `./scripts/demo-outage.sh` (Compose: Fehl-Logins + Rate-Limit, Audit, DB-Ausfall, App-Kill + Neustart). Live-Demo für die Präsentation (Build + Start, Fail Fast, ESLint/Semgrep, ein Positivtest, Log-Auswertung mit Ausfall), ohne Nachweise zu überschreiben: `./scripts/praesentation.sh [build|failfast|sast|positivtest|logs]` (`--auto` ohne Pausen).
+Die Auswertung liefert:
+
+- Verfügbarkeit in Prozent, Uptime und Downtime
+- Lücken in den Heartbeats (dann war der Prozess weg), Neustarts und Anzahl der Instanzen
+- Anzahl der Requests und den Anteil an 5xx-Antworten. Health-Probes zählen dabei nicht mit, sie werden getrennt ausgewiesen.
+- Error-Events insgesamt und pro Stunde und die häufigsten Fehler
+
+Ausgewertet wird bis `--until`, standardmäßig bis jetzt. Kommt nach dem letzten Heartbeat nichts mehr, zählt diese Zeit als Ausfall. Bei ungültigen Optionen endet das Tool mit Exit-Code 64.
+
+Ein Beispiel ist [docs/evidence/logging/demo-outage-analyse.md](docs/evidence/logging/demo-outage-analyse.md). Es lässt sich mit `./scripts/demo-outage.sh` nachstellen: Das Skript erzeugt unter Compose Fehl-Logins bis zum Rate-Limit, eine Audit-Aktion, einen DB-Ausfall und einen Absturz der App mit Neustart.
+
+Für die Präsentation gibt es eine Live-Demo, die keine Nachweise überschreibt: `./scripts/praesentation.sh [build|failfast|sast|positivtest|logs]` (mit `--auto` ohne Pausen). Sie zeigt Build und Start, Fail Fast, ESLint und Semgrep, einen Positivtest und die Log-Auswertung mit Ausfall.
 
 ### Troubleshooting (UNHEALTHY beheben)
 
 | Meldung | Ursache | Behebung |
 |---|---|---|
-| `UNHEALTHY: Anwendung unter <URL> nicht erreichbar (…)` | keine Verbindung/Timeout: Container/Prozess läuft nicht, falscher Port | `docker compose ps`; `docker compose logs app --tail 50`. Event `app.config.invalid` → `.env` korrigieren (siehe `problems`). Event `app.startup.failed` → meist DB nicht erreichbar. Dann `docker compose up -d`. |
-| `UNHEALTHY: Datenbank nicht erreichbar` | `/readyz` meldet `database: down` (das Schema wird dann nicht geprüft, daher `migrations: unknown`): Postgres gestoppt, Netzwerk, falsches Passwort | `docker compose ps db`; `docker compose logs db`; `docker compose up -d db`. Passwort in `.env` und Volume müssen zusammenpassen (Ursache im Log: `health.heartbeat` → `reason`, z.B. `ECONNREFUSED` = DB läuft nicht, `ENOTFOUND` = DB-Container unter Compose gestoppt (Hostname `db` nicht auflösbar), `28P01` = Passwort falsch, `TIMEOUT` = Netzwerk/DB hängt). Die App verbindet sich automatisch neu – kein Neustart nötig. |
-| `UNHEALTHY: Datenbankschema veraltet (Migrationen fehlen)` | `/readyz` meldet `migrations: pending`: Migrationen fehlen (z.B. neue Version gegen alte DB) oder Tabelle `schema_migrations` fehlt | `docker compose restart app` (Migrationen laufen beim Start) oder `npm run migrate`. |
-| `UNHEALTHY: unerwartete Antwort von /readyz (HTTP <code>)` | Antwort ist nicht der erwartete Health-Report, z.B. Proxy-Fehlerseite (502/504), falsche URL, anderer Dienst auf dem Port | URL/Port prüfen; `curl -i <URL>/readyz` direkt gegen die App; Reverse-Proxy-Logs ansehen. |
-| Container `unhealthy`, App antwortet aber | Health-Check-Timeout (DB sehr langsam) | `docker stats`, DB-Last prüfen; Log-Events `db.pool.error` ansehen. |
-| Admin-Login immer 401 | Admin existiert schon mit altem Passwort (wird nicht überschrieben) | Passwort-Rotation: Benutzer in `admin_users` löschen und App neu starten – sie legt ihn mit dem aktuellen `ADMIN_PASSWORD` an. |
-| Login 429 | Rate-Limit nach zu vielen Fehlversuchen von dieser IP | 15 min warten; Log-Event `admin.login.rate_limited` prüfen (Angriff?). Betrifft es alle Clients gleichzeitig und alle Logs zeigen dieselbe `ip`: `TRUST_PROXY` hinter dem Reverse-Proxy setzen. |
-
----
+| `UNHEALTHY: Anwendung unter <URL> nicht erreichbar (…)` | Keine Verbindung oder Timeout: Container bzw. Prozess läuft nicht oder der Port stimmt nicht. | `docker compose ps` und `docker compose logs app --tail 50` ansehen. Steht dort `app.config.invalid`, die `.env` korrigieren (Details unter `problems`). Bei `app.startup.failed` ist meist die DB nicht erreichbar. Danach `docker compose up -d`. |
+| `UNHEALTHY: Datenbank nicht erreichbar` | `/readyz` meldet `database: down`. Das Schema wird dann nicht geprüft, deshalb steht dort `migrations: unknown`. Mögliche Gründe: Postgres ist gestoppt, das Netzwerk hakt oder das Passwort ist falsch. | `docker compose ps db`, `docker compose logs db`, `docker compose up -d db`. Das Passwort in `.env` muss zu dem im Volume passen. Den genauen Grund zeigt `reason` im Event `health.heartbeat`: `ECONNREFUSED` heißt, die DB läuft nicht. `ENOTFOUND` heißt, der DB-Container ist unter Compose gestoppt und der Hostname `db` lässt sich nicht auflösen. `28P01` ist ein falsches Passwort, `TIMEOUT` ein hängendes Netzwerk oder eine hängende DB. Die App verbindet sich von selbst neu, ein Neustart ist nicht nötig. |
+| `UNHEALTHY: Datenbankschema veraltet (Migrationen fehlen)` | `/readyz` meldet `migrations: pending`. Es fehlen Migrationen, etwa weil eine neue Version auf eine alte DB trifft, oder die Tabelle `schema_migrations` fehlt. | `docker compose restart app` (die Migrationen laufen beim Start) oder `npm run migrate`. |
+| `UNHEALTHY: unerwartete Antwort von /readyz (HTTP <code>)` | Die Antwort ist kein Health-Report, z.B. eine Fehlerseite des Proxys (502/504), eine falsche URL oder ein anderer Dienst auf dem Port. | URL und Port prüfen, mit `curl -i <URL>/readyz` direkt die App fragen, Logs des Reverse-Proxys ansehen. |
+| Container `unhealthy`, App antwortet aber | Der Health-Check läuft in einen Timeout, weil die DB sehr langsam ist. | Mit `docker stats` die Last der DB prüfen und nach Log-Events `db.pool.error` suchen. |
+| Admin-Login immer 401 | Der Admin existiert schon mit einem alten Passwort. Das wird beim Start nicht überschrieben. | Zum Wechseln des Passworts den Benutzer in `admin_users` löschen und die App neu starten. Sie legt ihn dann mit dem aktuellen `ADMIN_PASSWORD` neu an. |
+| Login 429 | Von dieser IP kamen zu viele Fehlversuche (Rate-Limit). | 15 Minuten warten und das Log-Event `admin.login.rate_limited` prüfen, vielleicht ist es ein Angriff. Trifft es alle Clients gleichzeitig und zeigen alle Logs dieselbe `ip`, muss hinter dem Reverse-Proxy `TRUST_PROXY` gesetzt werden. |
 
 ## Projektstruktur
 

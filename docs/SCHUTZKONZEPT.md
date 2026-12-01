@@ -1,210 +1,364 @@
 # Schutzkonzept – Pizzeria Sicher
 
-> **Vertiefungen:** **2. Code Security** und **4. Logging & Betrieb**.
-> Die übrigen Felder sind im geforderten Mindestmaß umgesetzt (Feld 3 mit allen vier Punkten).
-> Nachweise liegen unter [`docs/evidence/`](evidence/README.md) bzw. in den GitHub-Actions-Läufen.
+Unsere Vertiefungen sind **Feld 2 (Code Security)** und **Feld 4 (Logging & Betrieb)**. Die übrigen Felder setzen wir im geforderten Mindestmaß um, Feld 3 sogar mit allen vier Punkten. Die Nachweise liegen unter [`docs/evidence/`](evidence/README.md) oder in den Läufen der GitHub Actions.
 
 ## 0. Überblick: Anwendung und Angriffsfläche
 
-Ein Pizza-Webshop: Kunden bestellen ohne Konto, erhalten einen geheimen Tracking-Code und können den Status abfragen. Ein Admin pflegt Sortiment, Bestand und Bestellstatus. Technik: Node.js 24 / TypeScript / Express 5, PostgreSQL 17, Vanilla-JS-Frontend, ausgeliefert als ein Docker-Image. Details: [README](../README.md), Datenflüsse: [datenfluss.md](datenfluss.md).
+Die Anwendung ist ein Pizza-Webshop. Kunden bestellen ohne Konto, bekommen einen geheimen Tracking-Code und können damit den Status abfragen. Ein Admin pflegt Sortiment, Bestand und Bestellstatus. Technisch besteht sie aus Node.js 24 mit TypeScript und Express 5, PostgreSQL 17 und einem Frontend in reinem JavaScript. Ausgeliefert wird alles als ein Docker-Image. Mehr dazu in der [README](../README.md), die Datenflüsse stehen in [datenfluss.md](datenfluss.md).
 
 | Angriffsfläche | Beispiel-Risiko | Wichtigste Maßnahme |
 |---|---|---|
-| Bestell-Endpoint (öffentlich, schreibt in DB) | SQL-Injection, Preismanipulation, Überverkauf, DoS durch große Bodies | strikte Validierung, Preise aus DB, Transaktion + Row-Locks, Body-Limit |
-| Bestellstatus-Abfrage | IDOR (fremde Bestellungen lesen) | 256-Bit-Token, nur Hash gespeichert, einheitliche 404 |
-| Admin-Login | Brute Force, User-Enumeration | scrypt, Rate-Limit, gleiche Antwort & Laufzeit |
-| Admin-Aktionen | CSRF, Session-Diebstahl, Mass Assignment | SameSite=Strict + Origin-Check, HttpOnly-Cookie, `strictObject` |
-| Frontend | XSS | kein `innerHTML` (ESLint + Semgrep), CSP ohne Inline-Skripte |
-| Fehler/Logs | Informationsabfluss, Log-Injection | generische Fehler + requestId, Redaction, Steuerzeichen-Verbot |
-| Lieferkette | kompromittierte Action/Image/Paket | SHA-/Digest-Pinning, Lockfile, Audit, Trivy, SBOM, Dependabot |
+| Bestell-Endpoint (öffentlich, schreibt in die DB) | SQL-Injection, manipulierte Preise, Überverkauf, DoS durch große Bodies | strikte Validierung, Preise aus der DB, Transaktion mit Row-Locks, Body-Limit |
+| Abfrage des Bestellstatus | IDOR, also fremde Bestellungen lesen | 256-Bit-Token, gespeichert wird nur der Hash, immer dieselbe 404 |
+| Admin-Login | Brute Force, Ausprobieren von Benutzernamen | scrypt, Rate-Limit, gleiche Antwort und gleiche Laufzeit |
+| Admin-Aktionen | CSRF, gestohlene Session, Mass Assignment | SameSite=Strict mit Origin-Check, HttpOnly-Cookie, `strictObject` |
+| Frontend | XSS | kein `innerHTML` (ESLint und Semgrep prüfen das), CSP ohne Inline-Skripte |
+| Fehler und Logs | Informationsabfluss, Log-Injection | allgemeine Fehlermeldungen mit requestId, Schwärzung, Steuerzeichen verboten |
+| Lieferkette | kompromittierte Action, Image oder Paket | Pinning per SHA bzw. Digest, Lockfile, Audit, Trivy, SBOM, Dependabot |
 
-**Kriterien auf einen Blick** (Details und alle Nachweise in den Abschnitten; Restrisiken aller Felder in [§6](#6-restrisiken--nächste-schritte)):
+**Die Kriterien auf einen Blick.** Details und alle Nachweise stehen in den einzelnen Abschnitten, die Restrisiken aller Felder in [§6](#6-restrisiken-und-nächste-schritte).
 
-| Feld | Stufe | Erfüllt | Umsetzung (Auszug) | Hauptnachweis |
+| Feld | Stufe | Erfüllt | Umsetzung (Auszug) | Wichtigster Nachweis |
 |---|---|---|---|---|
-| [1 Building](#1-building-von-artefakten--mindestmaß--beide-punkte--automatische-veröffentlichung) | Mindestmaß | 1.1, 1.2 + Auto-Publish | README *Installation*, `scripts/build.sh`, `release.yml` | [Release `v1.0.0-build.2`](https://github.com/Eebebeebe/security-by-design/releases/tag/v1.0.0-build.2) |
-| [2 Code Security](#2-code-security--vertiefung-alle-drei-punkte) | **Vertiefung** | 2.1, 2.2, 2.3 | zod-Schemas, Config-Prüfung, zentraler Error-Handler, ESLint/Semgrep/CodeQL/gitleaks | `failfast.test.ts`, [`demo-*-lokal.txt`](evidence/README.md), CodeQL-Alert #1, gitleaks-Lauf 45032169672 |
-| [3 Supply Chain](#3-build--supply-chain--alle-vier-punkte-) | Mindestmaß (3.1 Pflicht) | 3.1, 3.2, 3.3, 3.4 | `check-pins.sh`, `check-lockfile.mjs`, Syft, Trivy, `npm audit`, Dependabot | [Pinning-](evidence/supply-chain/pinning-check-positivtest-lokal.txt)/[Lockfile-Positivtest](evidence/supply-chain/lockfile-check-positivtest-lokal.txt), SBOM am Release |
-| [4 Logging & Betrieb](#4-logging--betrieb--vertiefung-alle-punkte--log-auswertung) | **Vertiefung** | 4.1, 4.2, 4.3 + Log-Auswertung | pino-JSON, `/healthz`/`/readyz`, `healthcheck.sh`, `analyze-logs` | [Ausfall-Analyse](evidence/logging/demo-outage-analyse.md), [Health-Check](evidence/logging/healthcheck-unhealthy.txt) |
-| [5 Testing](#5-dynamisches-testing--mindestmaß--punkt-1) | Mindestmaß | 5.1 | vitest + supertest gegen Postgres im CI | [Testbericht](evidence/testing/testbericht.md), [`demo/broken-stock`](evidence/testing/positivtest-broken-stock-lokal.txt) |
+| [1 Building](#1-building-von-artefakten-mindestmaß) | Mindestmaß | 1.1, 1.2 und automatische Veröffentlichung | README *Installation*, `scripts/build.sh`, `release.yml` | [Release `v1.0.0-build.2`](https://github.com/Eebebeebe/security-by-design/releases/tag/v1.0.0-build.2) |
+| [2 Code Security](#2-code-security-vertiefung) | **Vertiefung** | 2.1, 2.2, 2.3 | zod-Schemas, Prüfung der Konfiguration, zentraler Error-Handler, ESLint, Semgrep, CodeQL, gitleaks | `failfast.test.ts`, [`demo-*-lokal.txt`](evidence/README.md), CodeQL-Alert #1, gitleaks-Lauf 45032169672 |
+| [3 Supply Chain](#3-build-und-supply-chain-alle-vier-punkte) | Mindestmaß (3.1 ist Pflicht) | 3.1, 3.2, 3.3, 3.4 | `check-pins.sh`, `check-lockfile.mjs`, Syft, Trivy, `npm audit`, Dependabot | Positivtests für [Pinning-](evidence/supply-chain/pinning-check-positivtest-lokal.txt) und [Lockfile-Check](evidence/supply-chain/lockfile-check-positivtest-lokal.txt), SBOM am Release |
+| [4 Logging & Betrieb](#4-logging-und-betrieb-vertiefung) | **Vertiefung** | 4.1, 4.2, 4.3 und Log-Auswertung | pino-JSON, `/healthz` und `/readyz`, `healthcheck.sh`, `analyze-logs` | [Ausfall-Analyse](evidence/logging/demo-outage-analyse.md), [Health-Check](evidence/logging/healthcheck-unhealthy.txt) |
+| [5 Testing](#5-dynamisches-testing-mindestmaß) | Mindestmaß | 5.1 | vitest und supertest gegen Postgres in der CI | [Testbericht](evidence/testing/testbericht.md), [`demo/broken-stock`](evidence/testing/positivtest-broken-stock-lokal.txt) |
 
----
+## 1. Building von Artefakten (Mindestmaß)
 
-## 1. Building von Artefakten — Mindestmaß ✔ (beide Punkte + automatische Veröffentlichung)
+Beide Punkte sind erfüllt. Zusätzlich wird bei jedem Merge auf `main` automatisch veröffentlicht.
 
-| Kriterium | Umsetzung | Nachweis |
-|---|---|---|
-| 1.1 Build/Packaging dokumentiert | README → *Installation* (Varianten A–C) | [README.md](../README.md#installation) |
-| 1.2 Build-Skript | `scripts/build.sh` mit den Gates und Flags aus `ci.yml` (ohne Integrationstests, Trivy und Smoke-Test – die laufen nur im CI): Node-Version = `.nvmrc` (sonst Abbruch) → Pinning- und Lockfile-Check → `npm ci --ignore-scripts` → Lint → Typcheck → Unit-Tests → `npm audit --audit-level=high` + `npm audit signatures` → `docker buildx build --load`, Tag = Git-SHA | [scripts/build.sh](../scripts/build.sh) |
-| Zusätzlich: Auto-Publish | Merge auf `main` → [`release.yml`](../.github/workflows/release.yml) (veröffentlicht nur von `main`, auch bei manuellem Start): Image bauen → Smoke-Test mit Postgres (`docker compose up --wait` + `healthcheck.sh` ⇒ HEALTHY) → Push nach `ghcr.io/eebebeebe/pizza-shop` nur mit sha-Tag → Trivy + SBOM auf genau diesen Digest → erst dann Tags `vX-build.N`/`latest` → GitHub-Release mit `docker-compose.yml` + `env.example` (`APP_IMAGE` = Tag + Digest, erzeugt von [`scripts/release-assets.sh`](../scripts/release-assets.sh)). Token-Rechte je Job minimal (Workflow-Default: keine) | Letzter Lauf: [Release-Lauf 45052417206](https://github.com/Eebebeebe/security-by-design/actions/runs/45052417206) (`main` @ `c470149`, Stand der release.yml *vor* der Härtung oben: Scan des Kandidaten statt des Digests, ohne Smoke-Test und Compose-Anhang) ⇒ [Release `v1.0.0-build.2`](https://github.com/Eebebeebe/security-by-design/releases/tag/v1.0.0-build.2) mit `sbom.cdx.json` + `trivy-report.txt`, Image [`ghcr.io/eebebeebe/pizza-shop`](https://github.com/users/Eebebeebe/packages/container/package/pizza-shop). Das Package ist derzeit **privat**: Pull nur nach `docker login ghcr.io` mit Leserecht (sonst README Variante B) <!-- TODO(user): GHCR-Package öffentlich machen + mit dem Repo verknüpfen, mit anonymem docker pull prüfen, dann den Satz "derzeit privat" hier und im README entfernen; nach dem ersten Lauf der neuen release.yml auf main Lauf + Release (mit docker-compose.yml/env.example) verlinken. --> |
+**1.1 Build und Packaging sind dokumentiert.** Die README beschreibt unter [*Installation*](../README.md#installation) drei Wege: das fertige Image, selbst bauen und lokale Entwicklung.
 
-Artefakt: Multi-Stage-[Dockerfile](../Dockerfile) – Build-Stage mit Dev-Tools, Runtime-Stage nur mit `dist/`, Prod-Abhängigkeiten und Migrationen; läuft als `node` (non-root), Dateien gehören `root`, npm/npx entfernt, `HEALTHCHECK` eingebaut.
+**1.2 Es gibt ein Build-Skript.** [`scripts/build.sh`](../scripts/build.sh) führt dieselben Prüfungen mit denselben Optionen aus wie `ci.yml`. Nur Integrationstests, Trivy und Smoke-Test fehlen, die laufen ausschließlich in der CI. Die Schritte in dieser Reihenfolge:
 
----
+1. Node-Version mit `.nvmrc` vergleichen, bei Abweichung abbrechen
+2. Pinning- und Lockfile-Check
+3. `npm ci --ignore-scripts`
+4. Lint, Typcheck, Unit-Tests
+5. `npm audit --audit-level=high` und `npm audit signatures`
+6. `docker buildx build --load`, getaggt mit dem Git-SHA
 
-## 2. Code Security — **VERTIEFUNG** (alle drei Punkte)
+**Automatische Veröffentlichung.** Nach einem Merge auf `main` läuft [`release.yml`](../.github/workflows/release.yml). Veröffentlicht wird nur von `main`, auch wenn man den Workflow von Hand startet. Ablauf:
 
-### 2.1 Frühe Validierung (Fail Fast) + statische Typprüfung
-- **Was:** Jede Eingabe wird als *erste* Aktion im Handler gegen ein zod-Schema geprüft ([`src/schemas/index.ts`](../src/schemas/index.ts)): `strictObject` (unbekannte Felder ⇒ Fehler, verhindert Mass Assignment wie `priceCents` im Bestellkörper), harte Längen/Wertebereiche, Regex ohne verschachtelte Quantoren, Verbot von Steuerzeichen. Ungültig ⇒ `400 VALIDATION_FAILED` **bevor** eine DB-Verbindung angefasst wird. Auch die Konfiguration wird beim Start validiert ([`src/config.ts`](../src/config.ts)) – fehlt ein starkes Admin-Passwort (≥ 12 Zeichen, kein Platzhalter/Standardwort, keine Wiederholungen/Folgen, geschätzt ≥ 64 Bit) oder ist in Produktion das Passwort in `DATABASE_URL` schwach (z.B. der Platzhalter aus `.env.example`), startet der Prozess nicht (Exit 78). Tests: [`tests/unit/config.test.ts`](../tests/unit/config.test.ts).
-- **Typen:** TypeScript `strict` + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`; die zod-Schemas erzeugen die Typen der Service-Schicht (eine Quelle der Wahrheit). `tsc --noEmit` läuft im CI und im pre-commit Hook.
-- **Positivtest:** [`tests/unit/failfast.test.ts`](../tests/unit/failfast.test.ts) – die App läuft mit einer Datenbank-Attrappe, die bei *jedem* Zugriff eine Exception wirft. 9 ungültige Bestellungen (negative Menge, SQL im `productId`, Client-Preis, Steuerzeichen-Log-Injection, …) liefern `400 VALIDATION_FAILED`, 8 weitere Fälle (Steuerzeichen im Login-Namen, kaputte ID/Token-Formate und Prozent-Kodierung, kaputtes JSON, zu großer Body, falscher Zeichensatz) `400`/`413`/`415` – die Attrappe wird **nie aufgerufen**. CI-Smoke-Test in [`ci.yml`](../.github/workflows/ci.yml): Container ohne `ADMIN_PASSWORD` ⇒ Exit-Code 78.
+1. Image bauen.
+2. Smoke-Test mit Postgres: `docker compose up --wait` und `healthcheck.sh` müssen HEALTHY melden.
+3. Das Image nur mit dem SHA-Tag nach `ghcr.io/eebebeebe/pizza-shop` pushen.
+4. Trivy und SBOM auf genau diesen Digest.
+5. Erst danach die Tags `vX-build.N` und `latest` setzen.
+6. GitHub-Release anlegen, mit `docker-compose.yml` und `env.example`. Darin steht `APP_IMAGE` schon mit Tag und Digest, erzeugt von [`scripts/release-assets.sh`](../scripts/release-assets.sh).
 
-### 2.2 Sichere Defaults & explizite, sichere Fehlerbehandlung
-| Default | Wo |
+Jeder Job bekommt nur die Token-Rechte, die er braucht, der Standard für den Workflow ist „keine“.
+
+Der letzte Lauf war [Release-Lauf 45052417206](https://github.com/Eebebeebe/security-by-design/actions/runs/45052417206) auf `main` @ `c470149`. Das war noch die `release.yml` *vor* der oben beschriebenen Härtung: Gescannt wurde der Kandidat statt des Digests, und Smoke-Test und Compose-Anhang fehlten. Das Ergebnis ist [Release `v1.0.0-build.2`](https://github.com/Eebebeebe/security-by-design/releases/tag/v1.0.0-build.2) mit `sbom.cdx.json` und `trivy-report.txt` sowie das Image [`ghcr.io/eebebeebe/pizza-shop`](https://github.com/users/Eebebeebe/packages/container/package/pizza-shop). Das Package ist im Moment noch **privat**. Laden kann man es nur nach `docker login ghcr.io` mit Leserecht, sonst bleibt README Variante B. <!-- TODO(user): GHCR-Package öffentlich machen + mit dem Repo verknüpfen, mit anonymem docker pull prüfen, dann den Satz "derzeit privat" hier und im README entfernen; nach dem ersten Lauf der neuen release.yml auf main Lauf + Release (mit docker-compose.yml/env.example) verlinken. -->
+
+**Das Artefakt.** Das [Dockerfile](../Dockerfile) arbeitet in zwei Stufen. In der Build-Stufe sind die Entwicklungswerkzeuge, in der Laufzeit-Stufe nur `dist/`, die Produktions-Abhängigkeiten und die Migrationen. Der Container läuft als Benutzer `node` (nicht root), die Dateien gehören `root`, npm und npx sind entfernt, und ein `HEALTHCHECK` ist eingebaut.
+
+## 2. Code Security (Vertiefung)
+
+Alle drei Punkte sind umgesetzt.
+
+### 2.1 Frühe Validierung (Fail Fast) und statische Typprüfung
+
+**Eingaben.** Das Erste, was ein Handler tut, ist die Eingabe gegen ein zod-Schema zu prüfen ([`src/schemas/index.ts`](../src/schemas/index.ts)). Wir nutzen `strictObject`: Unbekannte Felder sind ein Fehler. Das verhindert Mass Assignment, also etwa ein eingeschmuggeltes `priceCents` in der Bestellung. Dazu kommen feste Grenzen für Längen und Werte, reguläre Ausdrücke ohne verschachtelte Quantoren und ein Verbot von Steuerzeichen. Ist etwas ungültig, antwortet die App mit `400 VALIDATION_FAILED`, **bevor** sie die Datenbank überhaupt anfasst.
+
+**Konfiguration.** Auch die Konfiguration wird beim Start geprüft ([`src/config.ts`](../src/config.ts)). Der Prozess startet nicht und endet mit Exit 78, wenn ein starkes Admin-Passwort fehlt. Stark heißt: mindestens 12 Zeichen, kein Platzhalter oder Standardwort, keine Wiederholungen oder Folgen und geschätzt mindestens 64 Bit. In Produktion gilt dasselbe für das Passwort in `DATABASE_URL`, der Platzhalter aus `.env.example` reicht also nicht. Getestet wird das in [`tests/unit/config.test.ts`](../tests/unit/config.test.ts).
+
+**Typen.** TypeScript läuft mit `strict`, `noUncheckedIndexedAccess` und `exactOptionalPropertyTypes`. Die Typen der Service-Schicht werden aus den zod-Schemas abgeleitet, es gibt also nur eine Quelle dafür. `tsc --noEmit` läuft in der CI und im pre-commit-Hook.
+
+**Positivtest.** In [`tests/unit/failfast.test.ts`](../tests/unit/failfast.test.ts) läuft die App mit einer Datenbank-Attrappe, die bei *jedem* Zugriff eine Exception wirft.
+
+- 9 ungültige Bestellungen liefern `400 VALIDATION_FAILED`, z.B. eine negative Menge, SQL im `productId`, ein Preis vom Client oder Steuerzeichen zur Log-Injection.
+- 8 weitere Fälle liefern `400`, `413` oder `415`: Steuerzeichen im Login-Namen, kaputte Formate von ID, Token und Prozent-Kodierung, kaputtes JSON, ein zu großer Body und ein falscher Zeichensatz.
+- Die Attrappe wird dabei **nie aufgerufen**.
+
+Zusätzlich gibt es in [`ci.yml`](../.github/workflows/ci.yml) einen Smoke-Test: Ein Container ohne `ADMIN_PASSWORD` muss mit Exit-Code 78 enden.
+
+### 2.2 Sichere Defaults und explizite Fehlerbehandlung
+
+| Sicherer Default | Wo |
 |---|---|
-| Helmet: CSP (`script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS, nosniff, `Referrer-Policy: no-referrer`; `x-powered-by` aus | [`src/app.ts`](../src/app.ts) |
-| `COOKIE_SECURE=true`, `TRUST_PROXY=false`, `NODE_ENV=production` als Default; `TRUST_PROXY` nur als Hop-Anzahl oder Proxy-IP/CIDR-Liste, `true` (jedem Hop vertrauen → `X-Forwarded-For` fälschbar) verweigert den Start | [`src/config.ts`](../src/config.ts) |
-| Session-Cookie `HttpOnly`, `SameSite=Strict`, `Path=/api/admin`, Ablaufzeit | [`src/middleware/auth.ts`](../src/middleware/auth.ts) |
-| Body nur JSON ≤ 10 kB, `query parser: simple`, `Cache-Control: no-store`, Rate-Limits: global 300/min pro IP; Login-Fehlversuche pro IP + normalisiertem Benutzernamen (`LOGIN_RATE_LIMIT`, 15 min) und pro IP (5-fach), erfolgreiche Logins zählen nicht → ein Angreifer sperrt nur sich selbst, nicht den Admin | [`src/app.ts`](../src/app.ts), [`src/routes/admin.ts`](../src/routes/admin.ts) |
-| Nur parametrisierte SQL; dynamische Spalten nur über feste Zuordnung | [`src/services/productService.ts`](../src/services/productService.ts) |
-| Passwort: scrypt mit Salt; Tokens: 256 Bit `crypto.randomBytes`, in der DB nur SHA-256 | [`src/services/crypto.ts`](../src/services/crypto.ts) |
-| DB-Constraints als zweite Linie (Bestand ≥ 0, Preis > 0, Status-Enum) | [`db/migrations/001_init.sql`](../db/migrations/001_init.sql) |
-| Container: non-root, `read_only`, `cap_drop: ALL`, `no-new-privileges`, DB-Port nicht exponiert, App nur auf 127.0.0.1 | [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml) |
+| Helmet setzt die CSP (`script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS, nosniff und `Referrer-Policy: no-referrer`. `x-powered-by` ist abgeschaltet. | [`src/app.ts`](../src/app.ts) |
+| Standardwerte sind `COOKIE_SECURE=true`, `TRUST_PROXY=false` und `NODE_ENV=production`. `TRUST_PROXY` nimmt nur eine Hop-Anzahl oder eine Liste von Proxy-IPs bzw. CIDRs. Mit `true` würde die App jedem Hop vertrauen, dann wäre `X-Forwarded-For` fälschbar. Deshalb startet sie damit nicht. | [`src/config.ts`](../src/config.ts) |
+| Das Session-Cookie ist `HttpOnly`, `SameSite=Strict`, auf `Path=/api/admin` beschränkt und hat eine Ablaufzeit. | [`src/middleware/auth.ts`](../src/middleware/auth.ts) |
+| Bodies nur als JSON bis 10 kB, `query parser: simple` und `Cache-Control: no-store`. Rate-Limits: global 300 pro Minute und IP. Login-Fehlversuche zählen pro IP und normalisiertem Benutzernamen (`LOGIN_RATE_LIMIT`, 15 Minuten) und pro IP (das Fünffache). Erfolgreiche Logins zählen nicht. Ein Angreifer sperrt damit nur sich selbst aus, nicht den Admin. | [`src/app.ts`](../src/app.ts), [`src/routes/admin.ts`](../src/routes/admin.ts) |
+| Nur parametrisierte SQL. Dynamische Spalten gibt es nur über eine feste Zuordnung. | [`src/services/productService.ts`](../src/services/productService.ts) |
+| Passwörter werden mit scrypt und Salt gehasht. Tokens sind 256 Bit aus `crypto.randomBytes`, in der DB liegt nur ihr SHA-256. | [`src/services/crypto.ts`](../src/services/crypto.ts) |
+| Constraints in der DB als zweite Absicherung: Bestand ≥ 0, Preis > 0, Status aus einer festen Liste. | [`db/migrations/001_init.sql`](../db/migrations/001_init.sql) |
+| Der Container läuft nicht als root, mit `read_only`, `cap_drop: ALL` und `no-new-privileges`. Der DB-Port ist nicht nach außen offen, die App lauscht nur auf 127.0.0.1. | [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml) |
 
-**Fehlerbehandlung:** Explizite Fehlerklassen ([`src/errors.ts`](../src/errors.ts)) mit Status, stabilem Code und *öffentlicher* Meldung. Der zentrale Handler ([`src/middleware/errorHandler.ts`](../src/middleware/errorHandler.ts)) unterscheidet erwartete Fehler (→ definierte Antwort), Client-Fehler aus Express/Body-Parser mit `status` 4xx (kaputtes JSON → 400, zu groß → 413, falscher Zeichensatz → 415, kaputte Prozent-Kodierung im Pfad wie `/api/products/%E0%A4%A` → 400; generische Meldung, Log nur auf `warn`) und Unerwartetes (→ generische 500, Stacktrace nur ins Log). Jede Antwort trägt die `requestId`. Weitere explizite Fälle: Überverkauf (409 + betroffene IDs), ungültige Statusübergänge (409), doppelter Produktname (409), `unhandledRejection`/`uncaughtException` → `fatal`-Log + kontrollierter Exit, Graceful Shutdown, Statement-Timeout in der DB.
-Positivtests: `failfast.test.ts` (*Sichere Fehlerbehandlung*, *Sichere Defaults*), `admin.test.ts` (Cookie-Flags, Enumeration, Logout, Ablauf, Rate-Limit inkl. Sperre nur für die Angreifer-IP, Benutzernamen-Rotation, gefälschtes `X-Forwarded-For`), `config.test.ts` (`TRUST_PROXY`-Formate), `shop.test.ts` (Überverkauf atomar, IDOR, Token-Hash).
+**Fehlerbehandlung.** Es gibt eigene Fehlerklassen ([`src/errors.ts`](../src/errors.ts)) mit Status, einem festen Code und einer Meldung, die der Client sehen darf. Der zentrale Handler ([`src/middleware/errorHandler.ts`](../src/middleware/errorHandler.ts)) unterscheidet drei Fälle:
 
-### 2.3 SAST & Secret Scanning (automatisiert)
-| Tool | Was es findet | Wann | Konfiguration |
+- Erwartete Fehler bekommen ihre festgelegte Antwort.
+- Client-Fehler aus Express oder dem Body-Parser mit einem `status` im 4xx-Bereich bekommen eine allgemeine Meldung und werden nur als `warn` geloggt: kaputtes JSON (400), zu groß (413), falscher Zeichensatz (415) und kaputte Prozent-Kodierung im Pfad wie `/api/products/%E0%A4%A` (400).
+- Alles Unerwartete wird zu einer allgemeinen 500. Den Stacktrace gibt es nur im Log.
+
+Jede Antwort enthält die `requestId`. Ausdrücklich behandelt werden außerdem: Überverkauf (409 mit den betroffenen IDs), ungültige Statuswechsel (409) und doppelte Produktnamen (409). `unhandledRejection` und `uncaughtException` führen zu einem `fatal`-Log und einem kontrollierten Exit. Dazu kommen ein geordnetes Herunterfahren und ein Statement-Timeout in der DB.
+
+Positivtests dazu:
+
+- `failfast.test.ts`: *Sichere Fehlerbehandlung*, *Sichere Defaults*
+- `admin.test.ts`: Cookie-Flags, Enumeration, Logout, Ablauf, Rate-Limit (gesperrt wird nur die IP des Angreifers), wechselnde Benutzernamen, gefälschtes `X-Forwarded-For`
+- `config.test.ts`: Formate von `TRUST_PROXY`
+- `shop.test.ts`: Überverkauf atomar, IDOR, Token-Hash
+
+### 2.3 SAST und Secret Scanning (automatisiert)
+
+| Werkzeug | Was es findet | Wann es läuft | Konfiguration |
 |---|---|---|---|
-| **ESLint** + `eslint-plugin-security` + `typescript-eslint strict-type-checked` | eval, unsichere RegExp/FS-Zugriffe, unsichere `any`-Flüsse; im Frontend `innerHTML`/`insertAdjacentHTML` | pre-commit, CI | [`eslint.config.js`](../eslint.config.js) |
-| **Semgrep** (p/javascript, p/typescript, p/nodejsscan, p/expressjs, p/secrets + 5 eigene Regeln) | Injection (eigene Regel als **Taint-Analyse**: HTTP-Eingaben und Funktionsparameter → SQL-Text von `query()`), XSS-Senken, schwache Zufallszahlen, unsichere Cookies, Fehlerdetails an Client (auch verschachtelt) | CI bei PR, Push auf `dev`/`demo/**` + wöchentlich; zuerst `semgrep --test` der eigenen Regeln gegen Fixtures mit `ruleid`/`ok`-Annotationen, dann Scan, blockiert ab WARNING; Befunde zusätzlich als SARIF im Security-Tab (Code Scanning, Kategorie `semgrep`, nur solange das Repo öffentlich ist) und als Workflow-Artefakt; lokal identisch `npm run sast` | [`security.yml`](../.github/workflows/security.yml), [`scripts/sast.sh`](../scripts/sast.sh), [`.semgrep/project-rules.yml`](../.semgrep/project-rules.yml), [`tests/semgrep/`](../tests/semgrep/) |
-| **CodeQL** (security-extended) | Taint-/Datenfluss-Analyse über Funktionsgrenzen; analysiert allen JS/TS-Code (`src/`, `public/`, `scripts/`, Konfigurationsdateien) außer `tests/` | CI bei PR, Push auf `dev`/`demo/**` + wöchentlich, nur solange das Repo öffentlich ist; Befunde landen als Alert im Security-Tab, der Job selbst scheitert nicht <!-- TODO(user): blockierend erst mit Ruleset-Regel `code_scanning` (CodeQL, high_or_higher) auf main; danach hier ergänzen --> | [`security.yml`](../.github/workflows/security.yml), [`.github/codeql/codeql-config.yml`](../.github/codeql/codeql-config.yml) |
-| **gitleaks** (Default-Regeln + 3 eigene Regeln: jede `*PASS*`-Variable mit Klartextwert, in Anführungszeichen bzw. in `.env`/YAML/Shell, `${VAR:-default}` eingeschlossen; Postgres-URL mit Passwort) | Secrets im Code und in der **gesamten Git-Historie** (CI: `gitleaks git` über alle Commits aller Branches, gepinntes Image `ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:…`); Ausnahmen gelten nur für die jeweilige Regel und nur für Pfad + Wert (z.B. Testwerte `test-…` nur unter `tests/`) | CI bei PR, Push auf `dev`/`demo/**` + wöchentlich (verbindlich); pre-commit nur als Komfort (lokal, gestagte Änderungen, nur wenn gitleaks installiert ist, mit `--no-verify` umgehbar) | [`.gitleaks.toml`](../.gitleaks.toml), [`security.yml`](../.github/workflows/security.yml), [`.husky/pre-commit`](../.husky/pre-commit) |
-| **Trivy** (secret + misconfig im Image) | Secrets/Fehlkonfiguration im fertigen Image | CI, Release | [`ci.yml`](../.github/workflows/ci.yml), [`release.yml`](../.github/workflows/release.yml) |
+| **ESLint** mit `eslint-plugin-security` und `typescript-eslint strict-type-checked` | eval, unsichere RegExp und Dateizugriffe, unsichere Datenflüsse mit `any`. Im Frontend `innerHTML` und `insertAdjacentHTML`. | pre-commit, CI | [`eslint.config.js`](../eslint.config.js) |
+| **Semgrep** mit p/javascript, p/typescript, p/nodejsscan, p/expressjs, p/secrets und 5 eigenen Regeln | Injection: Eine eigene Regel macht eine **Taint-Analyse** von HTTP-Eingaben und Funktionsparametern bis in den SQL-Text von `query()`. Außerdem XSS-Senken, schwache Zufallszahlen, unsichere Cookies und Fehlerdetails, die an den Client gehen (auch verschachtelt). | CI bei PRs, Pushes auf `dev` und `demo/**` und wöchentlich. Zuerst prüft `semgrep --test` unsere Regeln gegen Fixtures mit `ruleid`- und `ok`-Annotationen, dann läuft der Scan. Er blockiert ab WARNING. Befunde landen außerdem als SARIF im Security-Tab (Code Scanning, Kategorie `semgrep`, nur solange das Repo öffentlich ist) und als Workflow-Artefakt. Lokal macht `npm run sast` genau dasselbe. | [`security.yml`](../.github/workflows/security.yml), [`scripts/sast.sh`](../scripts/sast.sh), [`.semgrep/project-rules.yml`](../.semgrep/project-rules.yml), [`tests/semgrep/`](../tests/semgrep/) |
+| **CodeQL** (security-extended) | Taint- und Datenfluss-Analyse über Funktionsgrenzen hinweg. Analysiert wird der gesamte JS/TS-Code (`src/`, `public/`, `scripts/`, Konfigurationsdateien), nur `tests/` nicht. | CI bei PRs, Pushes auf `dev` und `demo/**` und wöchentlich, nur solange das Repo öffentlich ist. Befunde erscheinen als Alert im Security-Tab, der Job selbst scheitert nicht. <!-- TODO(user): blockierend erst mit Ruleset-Regel `code_scanning` (CodeQL, high_or_higher) auf main; danach hier ergänzen --> | [`security.yml`](../.github/workflows/security.yml), [`.github/codeql/codeql-config.yml`](../.github/codeql/codeql-config.yml) |
+| **gitleaks** mit den Standardregeln und 3 eigenen: jede `*PASS*`-Variable mit Klartextwert, in Anführungszeichen oder in `.env`, YAML und Shell (auch `${VAR:-default}`), und Postgres-URLs mit Passwort | Secrets im Code und in der **gesamten Git-Historie**. In der CI läuft `gitleaks git` über alle Commits aller Branches, mit dem gepinnten Image `ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:…`. Ausnahmen gelten immer nur für eine Regel und nur für Pfad und Wert zusammen, z.B. Testwerte `test-…` nur unter `tests/`. | Verbindlich in der CI bei PRs, Pushes auf `dev` und `demo/**` und wöchentlich. Der pre-commit-Hook ist nur eine Hilfe: lokal, nur für gestagte Änderungen, nur wenn gitleaks installiert ist, und mit `--no-verify` umgehbar. | [`.gitleaks.toml`](../.gitleaks.toml), [`security.yml`](../.github/workflows/security.yml), [`.husky/pre-commit`](../.husky/pre-commit) |
+| **Trivy** (secret und misconfig im Image) | Secrets und Fehlkonfigurationen im fertigen Image | CI, Release | [`ci.yml`](../.github/workflows/ci.yml), [`release.yml`](../.github/workflows/release.yml) |
 
-**Positivtests** (je Scanner ein Problem, das erkannt wird und den Lauf scheitern lässt; erzeugt mit `npm run demo-branches`, siehe [`scripts/create-demo-branches.mjs`](../scripts/create-demo-branches.mjs); jeder Branch wurde in einem Wegwerf-Klon erzeugt und mit den CI-Tools lokal geprüft – außer CodeQL, das nur auf GitHub läuft; Trivy ohne Docker auf dem nachgestellten Image-Dateisystem):
+**Positivtests.** Für jeden Scanner gibt es ein eingebautes Problem, das er finden muss und das den Lauf scheitern lässt. Die Branches erzeugt `npm run demo-branches` (siehe [`scripts/create-demo-branches.mjs`](../scripts/create-demo-branches.mjs)). Jeden Branch haben wir in einem Wegwerf-Klon erzeugt und lokal mit den Werkzeugen der CI geprüft. Ausnahmen: CodeQL läuft nur auf GitHub, und Trivy lief ohne Docker auf einem nachgestellten Dateisystem des Images.
 
 | Branch | Eingebautes Problem | Erwartung | Nachweis |
 |---|---|---|---|
 | `demo/sast-sqli` | SQL per String-Verkettung im Service | Semgrep ❌ (`pizza-sql-string-concat`) | [lokal](evidence/code-security/demo-sast-sqli-lokal.txt) <!-- TODO(user): Branch pushen, Link zum roten Security-Lauf ergänzen --> |
-| `demo/codeql-sqli` | Query-Parameter `q` (`req.query`) ungeprüft vom Router bis in den SQL-Text von `pool.query()` | CodeQL-Alert `js/sql-injection`; Semgrep ❌ (`pizza-sql-string-concat`); ESLint/Typcheck grün | [lokal](evidence/code-security/demo-codeql-sqli-lokal.txt) (Semgrep; CodeQL läuft nur auf GitHub) <!-- TODO(user): Branch pushen, URL des CodeQL-Alerts ergänzen --> |
-| `demo/xss-frontend` | `innerHTML` mit Produktname und mit `location.hash` | ESLint ❌ (2×), Semgrep ❌ (`pizza-dom-xss-sink` 2×, njsscan `dom_xss`) | [lokal](evidence/code-security/demo-xss-frontend-lokal.txt) <!-- TODO(user): Branch pushen, Links zum roten CI- und Security-Lauf ergänzen --> |
-| `demo/secret-leak` | `deploy/prod.env` mit Admin-Passwort + GitHub-Token (zufällig, ungültig) | gitleaks ❌ (`pizza-password-env` + `github-pat`); da gitleaks alle Branches scannt, wird der Branch nach dem Nachweis wieder gelöscht (sonst auch `dev`/`main` rot) | [lokal](evidence/code-security/demo-secret-leak-lokal.txt) <!-- TODO(user): Branch pushen, Link zum roten Security-Lauf ergänzen --> |
-| `demo/trivy-secret` | Token erst beim Image-Build ins Image geschrieben (im Git-Stand nicht am Stück → gitleaks/Semgrep grün) | Trivy ❌ (Secret `github-pat`, CRITICAL) | [lokal](evidence/supply-chain/demo-trivy-secret-lokal.txt) (Dateisystem des Images nachgestellt, ohne Docker) <!-- TODO(user): Branch pushen, Link zum roten CI-Job "Docker-Build + Image-Scan (Trivy)" ergänzen --> |
-| Regeltests `tests/semgrep/` | jede eigene Regel hat Treffer- (`ruleid`) und Nicht-Treffer-Fälle (`ok`) | Semgrep-Job ❌, sobald eine Regel einen Fall verfehlt oder falsch meldet | [lokal](evidence/code-security/semgrep-regeltests-lokal.txt), läuft in jeder CI |
-| Fail Fast | ungültige Eingaben | automatisierter Test (s. 2.1) | läuft in jeder CI |
+| `demo/codeql-sqli` | Der Query-Parameter `q` (`req.query`) geht ungeprüft vom Router bis in den SQL-Text von `pool.query()`. | CodeQL-Alert `js/sql-injection`, Semgrep ❌ (`pizza-sql-string-concat`), ESLint und Typcheck grün | [lokal](evidence/code-security/demo-codeql-sqli-lokal.txt) (Semgrep; CodeQL läuft nur auf GitHub) <!-- TODO(user): Branch pushen, URL des CodeQL-Alerts ergänzen --> |
+| `demo/xss-frontend` | `innerHTML` mit dem Produktnamen und mit `location.hash` | ESLint ❌ (2×), Semgrep ❌ (`pizza-dom-xss-sink` 2×, njsscan `dom_xss`) | [lokal](evidence/code-security/demo-xss-frontend-lokal.txt) <!-- TODO(user): Branch pushen, Links zum roten CI- und Security-Lauf ergänzen --> |
+| `demo/secret-leak` | `deploy/prod.env` mit Admin-Passwort und einem GitHub-Token (zufällig, ungültig) | gitleaks ❌ (`pizza-password-env` und `github-pat`). Weil gitleaks alle Branches scannt, löschen wir den Branch nach dem Nachweis wieder, sonst würden auch `dev` und `main` rot. | [lokal](evidence/code-security/demo-secret-leak-lokal.txt) <!-- TODO(user): Branch pushen, Link zum roten Security-Lauf ergänzen --> |
+| `demo/trivy-secret` | Das Token wird erst beim Bauen ins Image geschrieben. Im Git-Stand steht es nicht am Stück, deshalb bleiben gitleaks und Semgrep grün. | Trivy ❌ (Secret `github-pat`, CRITICAL) | [lokal](evidence/supply-chain/demo-trivy-secret-lokal.txt) (Dateisystem des Images nachgestellt, ohne Docker) <!-- TODO(user): Branch pushen, Link zum roten CI-Job "Docker-Build + Image-Scan (Trivy)" ergänzen --> |
+| Regeltests in `tests/semgrep/` | Jede eigene Regel hat Fälle, die sie treffen muss (`ruleid`), und Fälle, die sie nicht treffen darf (`ok`). | Der Semgrep-Job wird rot, sobald eine Regel einen Fall verfehlt oder falsch meldet. | [lokal](evidence/code-security/semgrep-regeltests-lokal.txt), läuft in jeder CI |
+| Fail Fast | ungültige Eingaben | automatisierter Test (siehe 2.1) | läuft in jeder CI |
 
-**Echter Fund in der CI (gitleaks):** Der erste Push auf `dev` (Commit `9bf4230`) ließ den gitleaks-Job scheitern, [Security-Lauf 45032169672](https://github.com/Eebebeebe/security-by-design/actions/runs/45032169672): `leaks found: 3` (Regel `pizza-admin-password` in `README.md:83` und `tests/unit/config.test.ts:6,23`). Prüfung: Platzhalter bzw. Testwerte, keine echten Zugangsdaten. Behebung in Commit `587733f`: Testwerte mit Präfix `test-` und eng gefasste Allowlist (heute: nur unter `tests/`), README erzeugt das Passwort per `openssl rand`, die drei Funde im bereits veröffentlichten Commit sind per Fingerprint in [`.gitleaksignore`](../.gitleaksignore) mit Begründung eingetragen (Historie wird nicht umgeschrieben); danach grün ([Lauf 45033439518](https://github.com/Eebebeebe/security-by-design/actions/runs/45033439518)). Der rote PR-Lauf 45032995718 desselben Tages war dagegen kein Fund, sondern ein Rechteproblem der damaligen gitleaks-Action (HTTP 403 beim Lesen der PR-Commits).
+**Echter Fund in der CI: gitleaks.** Schon der erste Push auf `dev` (Commit `9bf4230`) ließ den gitleaks-Job scheitern ([Security-Lauf 45032169672](https://github.com/Eebebeebe/security-by-design/actions/runs/45032169672)): `leaks found: 3`, alle mit der Regel `pizza-admin-password`, in `README.md:83` und `tests/unit/config.test.ts:6,23`. Beim Prüfen stellte sich heraus, dass es Platzhalter und Testwerte waren, keine echten Zugangsdaten. In Commit `587733f` haben wir das behoben:
 
-**Echter Fund in der CI (CodeQL):** [Alert #1](https://github.com/Eebebeebe/security-by-design/security/code-scanning/1) `js/incomplete-sanitization` (High), gefunden im [Security-Lauf 46166429416](https://github.com/Eebebeebe/security-by-design/actions/runs/46166429416) (`dev` @ `f7098b2`): [`scripts/junit-summary.mjs`](../scripts/junit-summary.mjs) maskierte in Testnamen für die Markdown-Tabelle `|`, aber keine Backslashes (`a\|b` hätte die Tabelle zerstört). Behebung: Hilfsfunktion `mdCell` verdoppelt zuerst Backslashes, dann `|`; Regressionstest [`tests/unit/junitSummary.test.ts`](../tests/unit/junitSummary.test.ts) (schlägt mit dem alten Skript fehl). Der Alert ist noch offen, bis die Behebung auf `dev` gepusht und analysiert ist. <!-- TODO(user): nach dem Push prüfen: gh api repos/Eebebeebe/security-by-design/code-scanning/alerts/1 --jq '.most_recent_instance.state' ⇒ fixed; dann "noch offen …" durch "behoben in Commit <sha>" ersetzen -->
+- Testwerte haben jetzt das Präfix `test-`, und die Ausnahme dafür ist eng gefasst (heute nur unter `tests/`).
+- Die README erzeugt das Passwort mit `openssl rand`.
+- Die drei Funde im schon veröffentlichten Commit stehen mit Fingerprint und Begründung in [`.gitleaksignore`](../.gitleaksignore). Die Historie schreiben wir nicht um.
 
-Weitere lokale Ergebnisse: [`evidence/code-security/semgrep-regeltests-lokal.txt`](evidence/code-security/semgrep-regeltests-lokal.txt) (Regeltests, Gegenprobe, echter Code 0 Befunde), [`evidence/code-security/gitleaks-regeln-lokal.txt`](evidence/code-security/gitleaks-regeln-lokal.txt) (eigene Regeln finden Postgres-URL, `*PASS*`-Werte, `${VAR:-default}`; Historie sauber), [`evidence/code-security/semgrep-positivtest-lokal.txt`](evidence/code-security/semgrep-positivtest-lokal.txt) (erster Semgrep-Lauf und ESLint-Positivtest).
+Danach war der Lauf grün ([Lauf 45033439518](https://github.com/Eebebeebe/security-by-design/actions/runs/45033439518)). Der rote PR-Lauf 45032995718 vom selben Tag war dagegen kein Fund, sondern ein Rechteproblem der damaligen gitleaks-Action (HTTP 403 beim Lesen der PR-Commits).
 
-**Umgang mit False Positives:** INFO-Befunde blockieren nicht (es sind Bestätigungen wie „Helmet gesetzt“). Ein echter False Positive (ReDoS-Warnung an einer linearen Regex) ist im Code per `nosemgrep` **mit Begründung** markiert; ESLint-Ausnahmen ebenso (`-- Begründung`). Ausnahmen sind damit reviewbar statt global abgeschaltet.
+**Echter Fund in der CI: CodeQL.** [Alert #1](https://github.com/Eebebeebe/security-by-design/security/code-scanning/1) meldet `js/incomplete-sanitization` (High), gefunden im [Security-Lauf 46166429416](https://github.com/Eebebeebe/security-by-design/actions/runs/46166429416) auf `dev` @ `f7098b2`. [`scripts/junit-summary.mjs`](../scripts/junit-summary.mjs) hat in Testnamen für die Markdown-Tabelle zwar `|` maskiert, aber keine Backslashes. `a\|b` hätte die Tabelle zerstört. Die Hilfsfunktion `mdCell` verdoppelt jetzt zuerst die Backslashes und maskiert dann `|`. Der Regressionstest [`tests/unit/junitSummary.test.ts`](../tests/unit/junitSummary.test.ts) schlägt mit dem alten Skript fehl. Der Alert bleibt offen, bis die Behebung auf `dev` gepusht und analysiert ist. <!-- TODO(user): nach dem Push prüfen: gh api repos/Eebebeebe/security-by-design/code-scanning/alerts/1 --jq '.most_recent_instance.state' ⇒ fixed; dann "noch offen …" durch "behoben in Commit <sha>" ersetzen -->
 
-*Beispiel CodeQL:* Nach Einführung der Unit-Tests meldete CodeQL [`js/insufficient-password-hash`](https://github.com/Eebebeebe/security-by-design/security/code-scanning/2) (High) an `sha256Hex` in [`src/services/crypto.ts`](../src/services/crypto.ts). Analyse des Datenflusses: Quelle war ausschließlich der Test [`authService.test.ts`](../tests/unit/authService.test.ts), der das Session-Token aus `login()` hasht, um zu prüfen, dass nur der Hash gespeichert wird. CodeQL hält das Login-Ergebnis per Namensheuristik für ein Passwort; tatsächlich ist es ein 256-Bit-Zufallstoken, für das SHA-256 angemessen ist (ein langsamer Hash schützt nur leicht erratbare Eingaben wie Passwörter). Echte Passwörter werden mit scrypt gehasht. Maßnahme: CodeQL analysiert keinen Testcode, `tests/` ist mit Begründung in der [CodeQL-Konfiguration](../.github/codeql/codeql-config.yml) ausgenommen; ESLint prüft Tests weiterhin (Semgrep überspringt `tests/` über seine Standard-Ignore-Liste).
+Weitere lokale Ergebnisse:
 
-### Vertiefung: mitigierte Risiken / Restrisiken
-| Mitigiert | Restrisiko / nächste Schritte |
+- [`evidence/code-security/semgrep-regeltests-lokal.txt`](evidence/code-security/semgrep-regeltests-lokal.txt): Regeltests, Gegenprobe, 0 Befunde im echten Code
+- [`evidence/code-security/gitleaks-regeln-lokal.txt`](evidence/code-security/gitleaks-regeln-lokal.txt): Die eigenen Regeln finden Postgres-URLs, `*PASS*`-Werte und `${VAR:-default}`, die Historie ist sauber.
+- [`evidence/code-security/semgrep-positivtest-lokal.txt`](evidence/code-security/semgrep-positivtest-lokal.txt): erster Semgrep-Lauf und Positivtest für ESLint
+
+**Umgang mit Fehlalarmen.** INFO-Befunde blockieren nicht, das sind Bestätigungen wie „Helmet ist gesetzt“. Einen echten Fehlalarm, eine ReDoS-Warnung an einem linearen regulären Ausdruck, haben wir im Code per `nosemgrep` **mit Begründung** markiert. ESLint-Ausnahmen tragen ebenfalls eine Begründung (`-- Begründung`). So lässt sich jede Ausnahme im Review nachvollziehen, statt dass eine Regel überall abgeschaltet wird.
+
+*Beispiel CodeQL:* Nachdem wir die Unit-Tests eingeführt hatten, meldete CodeQL [`js/insufficient-password-hash`](https://github.com/Eebebeebe/security-by-design/security/code-scanning/2) (High) an `sha256Hex` in [`src/services/crypto.ts`](../src/services/crypto.ts). Den Datenfluss haben wir nachverfolgt: Die einzige Quelle war der Test [`authService.test.ts`](../tests/unit/authService.test.ts). Er hasht das Session-Token aus `login()`, um zu prüfen, dass wirklich nur der Hash gespeichert wird. CodeQL hält das Ergebnis von Login wegen des Namens für ein Passwort. Tatsächlich ist es ein 256-Bit-Zufallstoken, und dafür ist SHA-256 angemessen. Ein langsamer Hash schützt nur Eingaben, die leicht zu erraten sind, wie Passwörter. Echte Passwörter hashen wir mit scrypt. Die Maßnahme: CodeQL analysiert keinen Testcode mehr. `tests/` ist mit Begründung in der [CodeQL-Konfiguration](../.github/codeql/codeql-config.yml) ausgenommen. ESLint prüft die Tests weiterhin, Semgrep überspringt `tests/` über seine Standard-Ignore-Liste.
+
+### Was Feld 2 abdeckt und was offen bleibt
+
+| Abgedeckt | Restrisiko und nächster Schritt |
 |---|---|
-| SQL-Injection (Parameter + Schema + SAST) | Die Semgrep-Taint-Regel verfolgt Daten nur innerhalb einer Funktion und kennt nur `query()` als Senke – neue Query-Muster (z.B. ORM) bräuchten neue Regeln; CodeQL deckt Datenfluss über Funktionsgrenzen ab, ist aber für private Repos nur mit GHAS verfügbar |
-| Mass Assignment / Preismanipulation | – |
-| XSS (textContent, CSP, Lint, SAST) | ESLint und `pizza-dom-xss-sink` erkennen nur direkte Zuweisungen bzw. Aufrufe (`x.innerHTML = …`, `insertAdjacentHTML`, `document.write`); Umwege wie `Object.assign(el, { innerHTML: … })`, `setAttribute('href', …)` oder berechnete Property-Namen erkennen sie nicht – zweite Linie ist die CSP (`script-src 'self'`). Drittanbieter-Skripte würden die CSP aufweichen – bewusst keine |
-| CSRF (SameSite=Strict, JSON-Zwang, Origin-Check) | sehr alte Browser ohne SameSite → Origin-Check als zweite Linie |
-| Brute Force / Enumeration | Rate-Limit ist pro Instanz im Speicher; bei mehreren Replikas zentraler Store (Redis) nötig. Verteilte Angriffe über viele IPs werden pro IP gezählt, nicht pro Konto (bewusst, sonst könnte jeder den Admin aussperren) – Schutz dann nur durch das starke Passwort; Clients hinter derselben NAT-IP teilen sich das IP-Limit. Ohne korrektes `TRUST_PROXY` hinter einem Proxy teilen sich alle Clients die Proxy-IP. Kein 2FA |
-| Secrets im Repo | gitleaks ist regex-/entropiebasiert → nicht jedes Secret-Format wird erkannt (eigene Regeln erst ab 8 Zeichen); der pre-commit Hook ist optional, ein Secret wird daher oft erst nach dem Push von der CI gefunden und muss dann rotiert werden. Secrets liegen in `.env` (nicht versioniert); nächster Schritt: Secret-Store (z.B. Docker Secrets) |
-| Fehler-Informationsabfluss | – |
-| Schwache Konfigurations-Passwörter (Stärkeprüfung beim Start) | Heuristik statt Liste geleakter Passwörter (z.B. Tastaturfolgen wie `qwertzuiopasdf` gehen durch); ein DB-Passwort außerhalb der URL (`PGPASSWORD`, `.pgpass`) wird nicht geprüft |
-| TLS | App spricht HTTP; TLS terminiert ein Reverse-Proxy (nicht Teil des Repos) |
+| SQL-Injection (Parameter, Schema, SAST) | Die Taint-Regel von Semgrep verfolgt Daten nur innerhalb einer Funktion und kennt nur `query()` als Senke. Neue Muster, etwa ein ORM, bräuchten neue Regeln. CodeQL verfolgt den Datenfluss über Funktionsgrenzen, ist für private Repos aber nur mit GHAS verfügbar. |
+| Mass Assignment, manipulierte Preise | – |
+| XSS (textContent, CSP, Lint, SAST) | ESLint und `pizza-dom-xss-sink` erkennen nur direkte Zuweisungen und Aufrufe (`x.innerHTML = …`, `insertAdjacentHTML`, `document.write`). Umwege wie `Object.assign(el, { innerHTML: … })`, `setAttribute('href', …)` oder berechnete Property-Namen sehen sie nicht. Dann greift als zweite Linie die CSP (`script-src 'self'`). Skripte von Drittanbietern würden die CSP aufweichen, deshalb verwenden wir keine. |
+| CSRF (SameSite=Strict, nur JSON, Origin-Check) | Sehr alte Browser kennen kein SameSite. Dann greift der Origin-Check als zweite Linie. |
+| Brute Force und Ausprobieren von Benutzernamen | Das Rate-Limit liegt im Speicher einer Instanz. Bei mehreren Replikas bräuchte man einen zentralen Speicher wie Redis. Verteilte Angriffe über viele IPs werden pro IP gezählt, nicht pro Konto. Das ist Absicht, sonst könnte jeder den Admin aussperren. In dem Fall schützt nur noch das starke Passwort. Clients hinter derselben NAT-IP teilen sich das Limit. Steht die App hinter einem Proxy und `TRUST_PROXY` ist falsch gesetzt, teilen sich alle Clients die IP des Proxys. Es gibt kein 2FA. |
+| Secrets im Repo | gitleaks arbeitet mit Mustern und Entropie und erkennt nicht jedes Format. Unsere eigenen Regeln greifen erst ab 8 Zeichen. Der pre-commit-Hook ist freiwillig, ein Secret fällt deshalb oft erst nach dem Push in der CI auf und muss dann ausgetauscht werden. Secrets liegen in der `.env`, die nicht im Repo ist. Nächster Schritt wäre ein Secret-Store, z.B. Docker Secrets. |
+| Informationsabfluss über Fehler | – |
+| Schwache Passwörter in der Konfiguration (Prüfung beim Start) | Die Prüfung ist eine Heuristik, keine Liste geleakter Passwörter. Tastaturfolgen wie `qwertzuiopasdf` kommen durch. Ein DB-Passwort außerhalb der URL (`PGPASSWORD`, `.pgpass`) wird nicht geprüft. |
+| TLS | Die App spricht HTTP. TLS übernimmt ein Reverse-Proxy, der nicht Teil des Repos ist. |
 
----
+## 3. Build und Supply Chain (alle vier Punkte)
 
-## 3. Build & Supply Chain — alle vier Punkte ✔
+### 3.1 Versionen mit Tag und Prüfsumme oder Commit (Pflicht)
 
-| Kriterium | Umsetzung | Nachweis / lokale Reproduktion |
-|---|---|---|
-| 3.1 **(Pflicht)** Versionen mit Tag + Prüfsumme/Commit | Alle GitHub Actions per **Commit-SHA** (Tag als Kommentar); alle Images mit Tag + Digest: `node:24.22.3-alpine@sha256:…` (Dockerfile, als Literal ohne `# syntax=`-Frontend), `postgres:17.12-alpine@sha256:…` (Compose = CI-Service), `semgrep/semgrep:1.186.0@sha256:…`, `ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:…`, BuildKit `moby/buildkit:v0.35.1@sha256:…`, App-Image `APP_IMAGE=…:v1.0.0-build.2@sha256:…` (kein `latest`); von Actions nachgeladene Tools mit expliziter Version (Trivy `v0.70.0`, Syft `v1.54.0`); `.nvmrc` = `24.22.3` (= Basis-Image). Erzwungen durch [`scripts/check-pins.sh`](../scripts/check-pins.sh) als erster Schritt im CI-Job `quality`. Die Images in den Workflows (Postgres-Service, Semgrep, gitleaks, BuildKit) sieht Dependabot nicht – sie werden von Hand aktualisiert, der Check hält CI und Compose konsistent; npm über `package-lock.json` (Version + sha512-`integrity` + Registry-URL je Eintrag, erzwungen durch [`scripts/check-lockfile.mjs`](../scripts/check-lockfile.mjs) im CI-Job `quality`), Installation nur mit `npm ci`; zusätzlich `npm audit signatures` (Registry-Signaturen) | [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml), [`.github/workflows/`](../.github/workflows/), [`package-lock.json`](../package-lock.json), [Positivtest Lockfile-Check](evidence/supply-chain/lockfile-check-positivtest-lokal.txt), [Positivtest Pinning-Check](evidence/supply-chain/pinning-check-positivtest-lokal.txt) |
-| 3.2 SBOM automatisiert | Release-Workflow erzeugt **CycloneDX-SBOM** (Syft) aus dem veröffentlichten Image → Workflow-Artefakt + Anhang am GitHub-Release; zusätzlich BuildKit-SBOM-/Provenance-Attestation am Image | [Release `v1.0.0-build.2`](https://github.com/Eebebeebe/security-by-design/releases/tag/v1.0.0-build.2) → [`sbom.cdx.json`](https://github.com/Eebebeebe/security-by-design/releases/download/v1.0.0-build.2/sbom.cdx.json) ([Lauf 45052417206](https://github.com/Eebebeebe/security-by-design/actions/runs/45052417206)); lokal: `npm run sbom` |
-| 3.3 Schwachstellen-Prüfung | `npm audit --audit-level=high` (CI + build.sh), **Trivy**-Scan des Images (HIGH/CRITICAL mit Fix ⇒ Abbruch): im CI auf dem lokal gebauten Image *vor* dem Push, im Release zusätzlich auf genau dem gepushten Digest, *bevor* Versions-Tags und Release entstehen (Report mit Digest am Release; im CI als Artefakt `trivy-report` + Job-Summary). Zusätzlich wöchentlich ohne Code-Änderung ([`weekly-scan.yml`](../.github/workflows/weekly-scan.yml)): `npm audit` auf `main` und Trivy auf das Image des neuesten Releases, per Digest aus der Release-Notiz | [CI-Lauf 46167550641](https://github.com/Eebebeebe/security-by-design/actions/runs/46167550641) (`dev` @ `2cdd21c`, Stand vor den aktuellen Änderungen: Trivy im Log, noch ohne Artefakt), Release-Scan [`trivy-report.txt`](https://github.com/Eebebeebe/security-by-design/releases/download/v1.0.0-build.2/trivy-report.txt); lokal `npm run audit`. <!-- TODO(user): nach dem ersten Lauf von weekly-scan.yml und der neuen ci.yml Links zum Weekly-Scan-Lauf und zum Artefakt trivy-report ergänzen --> Positivtest: Branch `demo/vulnerable-dependency` (lodash 4.17.20) ⇒ `npm audit` ❌ ([lokal](evidence/supply-chain/demo-vulnerable-dependency-lokal.txt)), Branch `demo/trivy-secret` ⇒ Trivy ❌ (s. 2.3) <!-- TODO(user): Branches pushen, Links zu den roten CI-Läufen ergänzen --> |
-| 3.4 Update-Werkzeug | **Dependabot** (wöchentlich) für npm, Node-Basis-Image im Dockerfile, Postgres in Compose und Actions; on-demand über „Check for updates“ bzw. lokal `npm run deps:update`; Abweichungen vom Standard: Gruppierung, Ökosystem `docker-compose`, ignorierte Major-Updates für `typescript`, `@types/node`, `node`, `postgres` (Begründung je Eintrag als Kommentar). Workflow-Images von Hand (siehe 3.1) | [`.github/dependabot.yml`](../.github/dependabot.yml), README → *Abhängigkeiten aktualisieren*, Umgang mit PRs: unten |
+- Alle GitHub Actions sind per **Commit-SHA** eingebunden, der Tag steht als Kommentar daneben.
+- Alle Images haben Tag und Digest:
+  - `node:24.22.3-alpine@sha256:…` im Dockerfile, als Literal ohne `# syntax=`-Frontend
+  - `postgres:17.12-alpine@sha256:…` in Compose, identisch mit dem Service in der CI
+  - `semgrep/semgrep:1.186.0@sha256:…`
+  - `ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:…`
+  - BuildKit `moby/buildkit:v0.35.1@sha256:…`
+  - das App-Image `APP_IMAGE=…:v1.0.0-build.2@sha256:…`, kein `latest`
+- Werkzeuge, die Actions nachladen, haben eine feste Version: Trivy `v0.70.0`, Syft `v1.54.0`.
+- `.nvmrc` steht auf `24.22.3`, passend zum Basis-Image.
+- Erzwungen wird das durch [`scripts/check-pins.sh`](../scripts/check-pins.sh), den ersten Schritt im CI-Job `quality`. Die Images in den Workflows (Postgres-Service, Semgrep, gitleaks, BuildKit) sieht Dependabot nicht. Wir aktualisieren sie von Hand, und der Check sorgt dafür, dass CI und Compose zusammenpassen.
+- Für npm sorgt `package-lock.json`: Jeder Eintrag hat Version, sha512-`integrity` und Registry-URL. Das erzwingt [`scripts/check-lockfile.mjs`](../scripts/check-lockfile.mjs) im CI-Job `quality`. Installiert wird nur mit `npm ci`, zusätzlich prüft `npm audit signatures` die Signaturen der Registry.
 
-**Umgang mit Update-PRs (3.4):** Jeder Dependabot-PR durchläuft alle Gates aus CI und Security.
-- Patch/Minor und grün: Changelog kurz prüfen, dann mergen.
-- Rot: nicht mergen. Entweder auf dem PR-Branch nachziehen oder mit Begründung schließen.
-- Zwei Fälle schlagen bewusst im Pinning-Check fehl und werden auf dem PR-Branch nachgezogen: Node-Image (`.nvmrc` anpassen) und Postgres in Compose (gleichen `tag@digest` im CI-Service eintragen, damit die Tests gegen die neue Version laufen).
-- Major-Versionen, die in `dependabot.yml` ignoriert sind, werden geplant und von Hand umgestellt, zusammen mit den abhängigen Stellen (TypeScript ↔ typescript-eslint, Node ↔ `.nvmrc`/`@types/node`, Postgres ↔ Datenmigration).
+Nachweise: [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml), [`.github/workflows/`](../.github/workflows/), [`package-lock.json`](../package-lock.json), [Positivtest Lockfile-Check](evidence/supply-chain/lockfile-check-positivtest-lokal.txt), [Positivtest Pinning-Check](evidence/supply-chain/pinning-check-positivtest-lokal.txt)
+
+### 3.2 SBOM automatisch erzeugt
+
+Der Release-Workflow erzeugt mit Syft eine **CycloneDX-SBOM** aus dem veröffentlichten Image. Sie liegt als Workflow-Artefakt vor und hängt am GitHub-Release. Außerdem hängt am Image eine SBOM- und Provenance-Attestation von BuildKit.
+
+Nachweis: [Release `v1.0.0-build.2`](https://github.com/Eebebeebe/security-by-design/releases/tag/v1.0.0-build.2) mit [`sbom.cdx.json`](https://github.com/Eebebeebe/security-by-design/releases/download/v1.0.0-build.2/sbom.cdx.json) aus [Lauf 45052417206](https://github.com/Eebebeebe/security-by-design/actions/runs/45052417206). Lokal geht es mit `npm run sbom`.
+
+### 3.3 Prüfung auf Schwachstellen
+
+- `npm audit --audit-level=high` läuft in der CI und in `build.sh`.
+- **Trivy** scannt das Image und bricht bei HIGH oder CRITICAL ab, wenn es einen Fix gibt. In der CI scannt es das lokal gebaute Image *vor* dem Push. Im Release scannt es zusätzlich genau den gepushten Digest, *bevor* Versions-Tags und Release entstehen. Der Bericht hängt mit Digest am Release, in der CI gibt es ihn als Artefakt `trivy-report` und in der Job-Zusammenfassung.
+- Einmal pro Woche läuft [`weekly-scan.yml`](../.github/workflows/weekly-scan.yml), auch ohne Änderung am Code: `npm audit` auf `main` und Trivy auf das Image des neuesten Releases, per Digest aus der Release-Notiz.
+
+Nachweise: [CI-Lauf 46167550641](https://github.com/Eebebeebe/security-by-design/actions/runs/46167550641) (`dev` @ `2cdd21c`, Stand vor den aktuellen Änderungen: Trivy im Log, noch ohne Artefakt), der Scan am Release [`trivy-report.txt`](https://github.com/Eebebeebe/security-by-design/releases/download/v1.0.0-build.2/trivy-report.txt), lokal `npm run audit`. <!-- TODO(user): nach dem ersten Lauf von weekly-scan.yml und der neuen ci.yml Links zum Weekly-Scan-Lauf und zum Artefakt trivy-report ergänzen --> Positivtests: Branch `demo/vulnerable-dependency` (lodash 4.17.20) lässt `npm audit` scheitern ❌ ([lokal](evidence/supply-chain/demo-vulnerable-dependency-lokal.txt)), Branch `demo/trivy-secret` lässt Trivy scheitern ❌ (siehe 2.3). <!-- TODO(user): Branches pushen, Links zu den roten CI-Läufen ergänzen -->
+
+### 3.4 Werkzeug für Updates
+
+**Dependabot** prüft wöchentlich npm, das Node-Basis-Image im Dockerfile, Postgres in Compose und die Actions. Auf Abruf geht es über „Check for updates“ oder lokal mit `npm run deps:update`. Vom Standard weichen wir ab bei der Gruppierung, mit dem zusätzlichen Ökosystem `docker-compose` und mit ignorierten Major-Updates für `typescript`, `@types/node`, `node` und `postgres`. Die Begründung steht jeweils als Kommentar dabei. Die Images in den Workflows pflegen wir von Hand (siehe 3.1).
+
+Nachweise: [`.github/dependabot.yml`](../.github/dependabot.yml), README *Abhängigkeiten aktualisieren*, Umgang mit PRs direkt hier drunter.
+
+**Umgang mit Update-PRs.** Jeder Dependabot-PR läuft durch alle Prüfungen aus CI und Security.
+
+- Patch oder Minor und grün: kurz ins Changelog schauen, dann mergen.
+- Rot: nicht mergen. Entweder auf dem PR-Branch nachbessern oder mit Begründung schließen.
+- Zwei Fälle scheitern absichtlich am Pinning-Check und werden auf dem PR-Branch nachgezogen. Beim Node-Image muss die `.nvmrc` angepasst werden. Bei Postgres in Compose muss derselbe `tag@digest` im Service der CI stehen, damit die Tests gegen die neue Version laufen.
+- Major-Versionen, die in `dependabot.yml` ignoriert sind, planen wir und stellen sie von Hand um, zusammen mit allem, was davon abhängt: TypeScript und typescript-eslint, Node mit `.nvmrc` und `@types/node`, Postgres mit einer Datenmigration.
 <!-- TODO(user): offene Dependabot-PRs triagieren (mergen: #11 Actions, #4 @types/supertest; schließen mit Begründung: #6 TS 7, #2 @types/node 26, #10 Postgres 19, #3/#5 emnapi – Pakete seit Lockfile-Neuaufbau entfernt). Danach hier als Nachweis verlinken. -->
 
-Weitere Maßnahmen: `npm ci --ignore-scripts` (keine Install-Hooks fremder Pakete), minimale Abhängigkeiten (6 Laufzeit-Pakete; Cookie-Parsing und Passwort-Hashing ohne Zusatzpakete), Workflow-Token standardmäßig `contents: read` (bzw. ohne Rechte), Schreibrechte nur in den Jobs, die sie brauchen (Push/Tags/Release im Release-Workflow, `security-events: write` für den Upload von Semgrep- und CodeQL-Ergebnissen), `persist-credentials: false`.
+**Weitere Maßnahmen.**
 
----
+- `npm ci --ignore-scripts`, damit keine Install-Hooks fremder Pakete laufen
+- wenige Abhängigkeiten: 6 Laufzeit-Pakete, Cookies und Passwort-Hashing ohne zusätzliche Pakete
+- Das Workflow-Token hat standardmäßig nur `contents: read` oder gar keine Rechte. Schreibrechte haben nur die Jobs, die sie brauchen: Push, Tags und Release im Release-Workflow sowie `security-events: write` zum Hochladen der Ergebnisse von Semgrep und CodeQL.
+- `persist-credentials: false`
 
-## 4. Logging & Betrieb — **VERTIEFUNG** (alle Punkte + Log-Auswertung)
+## 4. Logging und Betrieb (Vertiefung)
+
+Alle Punkte sind umgesetzt, dazu kommt eine Log-Auswertung.
 
 ### 4.1 Strukturierte, maschinenlesbare Logs
-- **pino**, eine JSON-Zeile pro Ereignis auf **STDOUT** (Container-Standard) und optional in eine Datei (`LOG_FILE`) – [`src/logger.ts`](../src/logger.ts).
-- Einheitliche Felder: `time` (ISO), `level` + `levelValue`, `service`, `event`, `requestId`, ggf. `adminId`. Fachliche Events (`order.created`, `audit`, `admin.login.failed`, `health.heartbeat`, …) sind im [README](../README.md#logs) katalogisiert → Monitoring kann nach `event` filtern statt Freitext zu parsen.
-- **Korrelation:** `requestId` steht im Log *und* in der Fehlerantwort / im Header `X-Request-Id` (Client-IDs nur bei sicherem Format übernommen).
-- **Datenschutz/Sicherheit:** Redaction von Passwort, Token, Cookie, Telefon; Fehlerobjekte nur mit erlaubten Feldern (`serializeError`: `type`, `message`, `stack`, `code`, pg-`severity`/`routine` – nie pg-Client mit DB-User/`secretKey` oder `detail` mit Zeilenwerten); Pfade ohne Query-String; Steuerzeichen werden schon bei der Validierung abgelehnt. Tests: [`observability.test.ts`](../tests/unit/observability.test.ts). Nachweis: Demo-Log enthält weder Passwort, Telefonnummer noch `secretKey`/Hash (`grep -Eic 'secretKey|password|hash'` ⇒ 0).
-- **Personenbezogene Daten im Log:** Kundendaten (Name, Adresse, Telefon) stehen in keinem Event (`order.created` nur mit Bestell-ID, Anzahl, Summe). Bewusst geloggt werden die Client-IP (`http.request`, jede Anfrage) und Benutzernamen (Admin bei Login/Requests, bei `admin.login.failed` der *eingegebene* Name). Zweck: Brute-Force-/Missbrauchserkennung und Nachvollziehbarkeit von Admin-Aktionen (berechtigtes Interesse). Aufbewahrung nur über die Rotation begrenzt (siehe unten): STDOUT höchstens 5 × 10 MB; `LOG_FILE` (in Compose standardmäßig aktiv) nur, wenn die logrotate-Konfiguration aus dem README auf dem Host eingerichtet ist (aktuelle Datei + 14 tägliche Rotationen ≈ 15 Tage) – sonst unbegrenzt.
-- **Absturz:** `app.crash` loggt die Ursache als `err` (auch bei `unhandledRejection`); die Log-Datei wird synchron geschrieben, die letzte Zeile steht also vor `process.exit()` in `LOG_FILE`.
-- **Rotation:** STDOUT über Docker `json-file` mit `max-size: 10m`/`max-file: 5` ([`docker-compose.yml`](../docker-compose.yml)). `LOG_FILE` rotiert die App nicht selbst: logrotate auf dem Host mit `copytruncate` (Konfiguration im [README](../README.md#logs)); die Datei wird mit `O_APPEND` geöffnet, nach dem Kürzen entsteht keine Lücke (Test: `observability.test.ts`). `analyze-logs` liest mehrere Dateien (`app.log.1 app.log`) in Zeitreihenfolge.
+
+- Wir loggen mit **pino**: eine JSON-Zeile pro Ereignis auf **STDOUT**, wie bei Containern üblich, und auf Wunsch zusätzlich in eine Datei (`LOG_FILE`), siehe [`src/logger.ts`](../src/logger.ts).
+- Alle Zeilen haben dieselben Felder: `time` (ISO), `level` und `levelValue`, `service`, `event`, `requestId` und wo passend `adminId`. Die fachlichen Events (`order.created`, `audit`, `admin.login.failed`, `health.heartbeat` usw.) sind in der [README](../README.md#logs) aufgelistet. Ein Monitoring kann also nach `event` filtern, statt Freitext zu zerlegen.
+- **Zuordnung.** Die `requestId` steht im Log *und* in der Fehlerantwort bzw. im Header `X-Request-Id`. IDs vom Client übernehmen wir nur, wenn ihr Format sicher ist.
+- **Datenschutz und Sicherheit.**
+  - Passwort, Token, Cookie und Telefonnummer werden geschwärzt.
+  - Von Fehlerobjekten loggt `serializeError` nur erlaubte Felder: `type`, `message`, `stack`, `code` und bei Postgres `severity` und `routine`. Nie den pg-Client mit DB-Benutzer und `secretKey` und nie `detail` mit Zeilenwerten.
+  - Pfade werden ohne Query-String geloggt, und Steuerzeichen lehnt schon die Validierung ab.
+  - Getestet in [`observability.test.ts`](../tests/unit/observability.test.ts). Im Demo-Log stehen weder Passwort noch Telefonnummer, `secretKey` oder Hash (`grep -Eic 'secretKey|password|hash'` ergibt 0).
+- **Personenbezogene Daten im Log.** Kundendaten (Name, Adresse, Telefon) stehen in keinem Event, `order.created` enthält nur Bestell-ID, Anzahl und Summe. Absichtlich geloggt werden die Client-IP (bei jeder Anfrage in `http.request`) und Benutzernamen (Admin bei Login und Requests, bei `admin.login.failed` der *eingegebene* Name). Der Zweck ist, Brute Force und Missbrauch zu erkennen und Admin-Aktionen nachvollziehen zu können (berechtigtes Interesse). Wie lange die Daten bleiben, begrenzt nur die Rotation:
+  - STDOUT höchstens 5 × 10 MB.
+  - `LOG_FILE` ist in Compose standardmäßig aktiv. Begrenzt ist es nur, wenn die logrotate-Konfiguration aus der README auf dem Host eingerichtet ist: aktuelle Datei plus 14 tägliche Rotationen, also etwa 15 Tage. Ohne sie bleibt alles unbegrenzt.
+- **Absturz.** `app.crash` loggt die Ursache als `err`, auch bei `unhandledRejection`. Die Logdatei wird synchron geschrieben, die letzte Zeile steht also in `LOG_FILE`, bevor `process.exit()` läuft.
+- **Rotation.** STDOUT rotiert der Docker-Treiber `json-file` mit `max-size: 10m` und `max-file: 5` ([`docker-compose.yml`](../docker-compose.yml)). `LOG_FILE` rotiert die App nicht selbst. Das übernimmt logrotate auf dem Host mit `copytruncate` (Konfiguration in der [README](../README.md#logs)). Weil die Datei mit `O_APPEND` geöffnet ist, entsteht nach dem Kürzen keine Lücke (Test: `observability.test.ts`). `analyze-logs` liest mehrere Dateien (`app.log.1 app.log`) in zeitlicher Reihenfolge.
 
 ### 4.2 Health Check der Anwendung
-- `/healthz` (Liveness) und `/readyz` (Readiness: DB erreichbar **und** Schema vollständig migriert, mit 2-s-Timeout) – [`src/health.ts`](../src/health.ts).
-- `/readyz` ist öffentlich und ungedrosselt (Monitoring): Das Ergebnis wird 1 s wiederverwendet, gleichzeitige Aufrufe teilen sich **einen** laufenden Check ⇒ eine Probe-Flut erzeugt höchstens einen DB-Check pro Sekunde und blockiert den Pool nicht (Test: 10 parallele `/readyz` ⇒ 1 DB-Query, `observability.test.ts`).
-- Docker-`HEALTHCHECK` im Image ([`Dockerfile`](../Dockerfile)), Postgres-Healthcheck + `depends_on: service_healthy` in Compose.
-- Positivtests: `/readyz` ⇒ 503 ohne DB ([`failfast.test.ts`](../tests/unit/failfast.test.ts)), ⇒ 200 mit DB ([`shop.test.ts`](../tests/integration/shop.test.ts)).
 
-### 4.3 Separates Health-Check-Skript
-- [`scripts/healthcheck.sh`](../scripts/healthcheck.sh), [`scripts/healthcheck.ps1`](../scripts/healthcheck.ps1), im Container [`src/tools/healthcheck.ts`](../src/tools/healthcheck.ts): Ausgabe `HEALTHY` / `UNHEALTHY: <Grund>`, Exit 0/1, in allen drei Varianten mit denselben Meldungen (eine Zuordnung: [`src/tools/healthVerdict.ts`](../src/tools/healthVerdict.ts)). Gründe: *nicht erreichbar*, *Datenbank nicht erreichbar*, *Schema veraltet*, *unerwartete Antwort* (z.B. Proxy-Fehlerseite); `migrations: unknown` bei DB-Ausfall ist kein eigener Grund. JSON-Auswertung im Shell-Skript unabhängig von Leerzeichen/Einrückung.
-- Test: `tests/unit/healthcheck.test.ts` – gleiche `/readyz`-Antworten (gesund kompakt/eingerückt, DB down, Migrationen fehlen, HTML-502, unerreichbar) ⇒ `healthcheck.sh` und TS-Variante liefern identische Meldung und Exit-Code. Die PowerShell-Variante nutzt dieselben Texte, ist aber nicht automatisiert getestet (kein PowerShell im CI). <!-- TODO(user): healthcheck.ps1 einmal unter Windows gegen die laufende App ausführen (HEALTHY + DB gestoppt) -->
-- Nachweis (lokaler Lauf, `node dist/server.js` gegen Postgres): [healthy](evidence/logging/healthcheck-healthy.txt), [unhealthy](evidence/logging/healthcheck-unhealthy.txt) – Migration entfernt ⇒ *Schema veraltet*, DB gestoppt ⇒ *Datenbank nicht erreichbar*, App beendet ⇒ *nicht erreichbar*; Shell- und TS-Variante jeweils gleiche Meldung, Exit 1.
-- Nachweis unter Docker Compose: [Skript und Container-Health-Check](evidence/logging/healthcheck-compose.txt) (gesund ⇒ `HEALTHY`; `docker compose stop db` ⇒ *Datenbank nicht erreichbar*; `docker compose kill app` ⇒ *nicht erreichbar*, der Container bleibt trotz `restart: unless-stopped` gestoppt) und [Docker-`HEALTHCHECK`](evidence/logging/healthcheck-docker-ps.txt) (`docker compose ps`: `healthy` ⇒ nach 3 fehlgeschlagenen Prüfungen ohne DB `unhealthy` ⇒ mit DB wieder `healthy`).
-- Nutzung und **Behebung** jedes ungesunden Zustands: README → [*Troubleshooting*](../README.md#troubleshooting-unhealthy-beheben).
+- `/healthz` prüft die Liveness. `/readyz` prüft die Readiness: DB erreichbar **und** Schema vollständig migriert, mit 2 Sekunden Timeout ([`src/health.ts`](../src/health.ts)).
+- `/readyz` ist öffentlich und nicht gedrosselt, damit Monitoring es nutzen kann. Das Ergebnis wird eine Sekunde wiederverwendet, und gleichzeitige Aufrufe teilen sich **einen** laufenden Check. Selbst eine Flut von Abfragen erzeugt so höchstens einen DB-Check pro Sekunde und blockiert den Pool nicht. Getestet in `observability.test.ts`: 10 parallele Aufrufe von `/readyz` lösen 1 DB-Query aus.
+- Das Image hat einen Docker-`HEALTHCHECK` ([`Dockerfile`](../Dockerfile)). In Compose hat Postgres einen eigenen Healthcheck, und die App wartet mit `depends_on: service_healthy` darauf.
+- Positivtests: `/readyz` liefert ohne DB 503 ([`failfast.test.ts`](../tests/unit/failfast.test.ts)) und mit DB 200 ([`shop.test.ts`](../tests/integration/shop.test.ts)).
 
-### 4.4 Log-Auswertung: Verfügbarkeit & Fehlerquote (Vertiefung)
-- Die App schreibt alle 30 s (`HEARTBEAT_INTERVAL_MS`) ein `health.heartbeat`-Event (healthy/unhealthy + Checks; unhealthy mit Fehlercode `reason`, z.B. `ECONNREFUSED`, `TIMEOUT`, pg-SQLSTATE, `MIGRATIONS_PENDING` – nur im Log, nicht in der `/readyz`-Antwort), jede Zeile trägt `instance` (ID je Prozessstart). [`src/tools/analyze-logs.ts`](../src/tools/analyze-logs.ts) ([Logik](../src/tools/logAnalysis.ts), [Tests](../tests/unit/logAnalysis.test.ts)) berechnet daraus:
-  - **Verfügbarkeit %**, Uptime/Downtime im Fenster *erster Heartbeat bis `--until`* (Default: jetzt) – unhealthy-Heartbeats zählen als Ausfall, ebenso **Lücken > 2 Intervalle** (Prozess weg/hängt), Stille nach dem letzten Heartbeat und die Zeit nach `app.crash`/`app.stopping`; Heartbeats werden je `instance` ausgewertet (verfügbar, wenn mindestens eine Instanz gesund ist);
-  - Neustarts (`app.started`) und Anzahl Instanzen;
-  - **Error-Events** (`level ≥ error`): Anzahl und **pro Stunde**, häufigste Fehler-Events; **5xx-Quote** der Requests. Health-Probes (`probe: true`, `/healthz`/`/readyz`) zählen separat und weder als Request noch als Error-Event – ihr 503 während eines Ausfalls ist Messung, den Ausfall meldet der Heartbeat;
-  - Optionen `--since`, `--until`, `--format md|json`, `--min-availability <pct>` (Exit 2 ⇒ für Alerting/Cron nutzbar); ungültige Optionen ⇒ Exit 64 (kein stilles „ok“).
-- Funktioniert mit Datei, `docker compose logs` per Pipe oder im Container (kein externes Monitoring nötig).
-- **Log-Ansicht im Admin-Panel:** `GET /api/admin/logs` ([`src/services/logService.ts`](../src/services/logService.ts), [Tests](../tests/unit/logService.test.ts)) liest das Ende von `LOG_FILE` und trennt die Einträge in Sicherheit (Logins, Audit, 401/403/429), Fehler (ab `error`), Status (Heartbeats, Lebenszyklus) und Anfragen. Schutz: nur mit Admin-Session, Pfad nur aus der Konfiguration (kein Request-Parameter, unbekannte Parameter ⇒ 400), höchstens 2 MiB gelesen, Ausgabe im Frontend nur per `textContent`; Geheimnisse sind bereits beim Schreiben geschwärzt. STDOUT (`docker compose logs -f app`) bleibt unverändert vollständig.
-- **Nachweis (Ausfall-Demo, Schritte wie [`scripts/demo-outage.sh`](../scripts/demo-outage.sh)):** App mit 5-s-Heartbeat, Bestellung, Admin-Login + Audit-Aktion, Fehl-Logins bis zum Limit (10 Fehlversuche je IP + Benutzername, der erfolgreiche Login zählt nicht: 10 × HTTP 401, dann HTTP 429 + `admin.login.rate_limited`), Datenbank 25 s gestoppt, App per SIGKILL (`docker compose kill app`) beendet und nach 30 s neu gestartet, zum Schluss geordnet gestoppt ([Ablauf mit Zeitstempeln](evidence/logging/demo-outage-ablauf.txt)). Aufgezeichnet mit `./scripts/demo-outage.sh` unter Docker Compose (lokal gebautes Image, `docker compose stop db`, `docker compose kill app`).
-  - Analyse ⇒ **Verfügbarkeit 44,23 %** (Uptime 52 s / Downtime 65 s), 16 Heartbeats (11 healthy / 5 unhealthy, `reason: ENOTFOUND` – der gestoppte DB-Container ist im Compose-Netz nicht mehr auflösbar), **2 Lücken** (Kill, Stopp), **1 Neustart / 2 Instanzen**, 6 Error-Events (5 Heartbeats, 1 `db.pool.error`), 5xx-Quote 0 % (4 fehlgeschlagene `/readyz`-Probes separat ausgewiesen); `--min-availability 99` ⇒ `ALERT`, **Exit 2** ([Bericht](evidence/logging/demo-outage-analyse.md), [Alarm](evidence/logging/demo-outage-alert.txt), [Roh-Log](evidence/logging/demo-outage.log)). Erneuter Aufruf mit dem `--until` aus dem Alarm-Nachweis reproduziert den Bericht.
+### 4.3 Eigenes Health-Check-Skript
 
-### Vertiefung: mitigierte Risiken / Restrisiken
-| Mitigiert | Restrisiko / nächste Schritte |
+- Es gibt drei Varianten: [`scripts/healthcheck.sh`](../scripts/healthcheck.sh), [`scripts/healthcheck.ps1`](../scripts/healthcheck.ps1) und im Container [`src/tools/healthcheck.ts`](../src/tools/healthcheck.ts). Alle geben `HEALTHY` oder `UNHEALTHY: <Grund>` aus, mit Exit 0 oder 1, und zwar mit denselben Meldungen. Die Zuordnung steht an einer Stelle: [`src/tools/healthVerdict.ts`](../src/tools/healthVerdict.ts).
+- Die möglichen Gründe sind *nicht erreichbar*, *Datenbank nicht erreichbar*, *Schema veraltet* und *unerwartete Antwort* (z.B. eine Fehlerseite des Proxys). `migrations: unknown` bei einem DB-Ausfall ist kein eigener Grund. Das Shell-Skript wertet das JSON unabhängig von Leerzeichen und Einrückung aus.
+- Getestet in `tests/unit/healthcheck.test.ts`: Bei denselben Antworten von `/readyz` (gesund kompakt und eingerückt, DB down, Migrationen fehlen, HTML-502, nicht erreichbar) liefern `healthcheck.sh` und die TS-Variante dieselbe Meldung und denselben Exit-Code. Die PowerShell-Variante nutzt dieselben Texte, wird aber nicht automatisch getestet, weil es in der CI kein PowerShell gibt. <!-- TODO(user): healthcheck.ps1 einmal unter Windows gegen die laufende App ausführen (HEALTHY + DB gestoppt) -->
+- Nachweis aus einem lokalen Lauf (`node dist/server.js` gegen Postgres): [healthy](evidence/logging/healthcheck-healthy.txt) und [unhealthy](evidence/logging/healthcheck-unhealthy.txt). Ohne Migration kommt *Schema veraltet*, bei gestoppter DB *Datenbank nicht erreichbar*, bei beendeter App *nicht erreichbar*. Shell- und TS-Variante melden jeweils dasselbe mit Exit 1.
+- Nachweis unter Docker Compose:
+  - [Skript und Health-Check im Container](evidence/logging/healthcheck-compose.txt): Gesund kommt `HEALTHY`. Nach `docker compose stop db` kommt *Datenbank nicht erreichbar*. Nach `docker compose kill app` kommt *nicht erreichbar*, und der Container bleibt trotz `restart: unless-stopped` gestoppt.
+  - [Docker-`HEALTHCHECK`](evidence/logging/healthcheck-docker-ps.txt): `docker compose ps` zeigt `healthy`, nach 3 fehlgeschlagenen Prüfungen ohne DB `unhealthy` und mit DB wieder `healthy`.
+- Wie man es benutzt und jeden ungesunden Zustand **behebt**, steht in der README unter [*Troubleshooting*](../README.md#troubleshooting-unhealthy-beheben).
+
+### 4.4 Log-Auswertung: Verfügbarkeit und Fehlerquote
+
+Die App schreibt alle 30 Sekunden (`HEARTBEAT_INTERVAL_MS`) ein Event `health.heartbeat`: healthy oder unhealthy, mit den einzelnen Checks. Bei unhealthy steht der Fehlercode in `reason`, z.B. `ECONNREFUSED`, `TIMEOUT`, ein SQLSTATE von Postgres oder `MIGRATIONS_PENDING`. Der Grund steht nur im Log, nicht in der Antwort von `/readyz`. Jede Zeile trägt `instance`, eine ID pro Prozessstart.
+
+Daraus berechnet [`src/tools/analyze-logs.ts`](../src/tools/analyze-logs.ts) ([Logik](../src/tools/logAnalysis.ts), [Tests](../tests/unit/logAnalysis.test.ts)):
+
+- **Verfügbarkeit in Prozent** sowie Uptime und Downtime im Zeitraum *vom ersten Heartbeat bis `--until`* (Standard: jetzt). Als Ausfall zählen unhealthy-Heartbeats, **Lücken über 2 Intervalle** (Prozess weg oder hängt), Stille nach dem letzten Heartbeat und die Zeit nach `app.crash` oder `app.stopping`. Ausgewertet wird pro `instance`, verfügbar ist die App, wenn mindestens eine Instanz gesund ist.
+- Neustarts (`app.started`) und die Anzahl der Instanzen.
+- **Error-Events** (`level ≥ error`) als Anzahl und **pro Stunde**, die häufigsten Fehler-Events und die **5xx-Quote** der Requests. Health-Probes (`probe: true`, `/healthz` und `/readyz`) zählen getrennt und weder als Request noch als Error-Event. Ihre 503 während eines Ausfalls ist eine Messung, den Ausfall selbst meldet der Heartbeat.
+- Optionen: `--since`, `--until`, `--format md|json` und `--min-availability <pct>`. Wird der Wert unterschritten, endet das Tool mit Exit 2, das lässt sich für Alarme oder Cron nutzen. Ungültige Optionen enden mit Exit 64, statt stillschweigend „ok“ zu melden.
+
+Das funktioniert mit einer Datei, mit `docker compose logs` per Pipe oder direkt im Container. Ein externes Monitoring braucht man dafür nicht.
+
+**Log-Ansicht im Admin-Bereich.** `GET /api/admin/logs` ([`src/services/logService.ts`](../src/services/logService.ts), [Tests](../tests/unit/logService.test.ts)) liest das Ende von `LOG_FILE` und teilt die Einträge auf: Sicherheit (Logins, Audit, 401/403/429), Fehler (ab `error`), Status (Heartbeats, Lebenszyklus) und Anfragen. Geschützt ist das so:
+
+- nur mit Admin-Session
+- Den Pfad bestimmt allein die Konfiguration, nicht der Request. Unbekannte Parameter ergeben 400.
+- Gelesen werden höchstens 2 MiB.
+- Das Frontend gibt alles nur per `textContent` aus.
+- Geheimnisse sind schon beim Schreiben geschwärzt.
+
+STDOUT (`docker compose logs -f app`) bleibt unverändert vollständig.
+
+**Nachweis mit einer Ausfall-Demo.** Die Schritte entsprechen [`scripts/demo-outage.sh`](../scripts/demo-outage.sh):
+
+1. App mit Heartbeat alle 5 Sekunden starten.
+2. Eine Bestellung, ein Admin-Login und eine Audit-Aktion.
+3. Fehl-Logins bis zum Limit: 10 Fehlversuche pro IP und Benutzername, der erfolgreiche Login zählt nicht mit. Das ergibt 10 × HTTP 401, dann HTTP 429 und `admin.login.rate_limited`.
+4. Die Datenbank 25 Sekunden lang stoppen.
+5. Die App per SIGKILL beenden (`docker compose kill app`) und nach 30 Sekunden neu starten.
+6. Zum Schluss geordnet stoppen.
+
+Den [Ablauf mit Zeitstempeln](evidence/logging/demo-outage-ablauf.txt) haben wir mit `./scripts/demo-outage.sh` unter Docker Compose aufgezeichnet, mit lokal gebautem Image, `docker compose stop db` und `docker compose kill app`.
+
+Ergebnis der Analyse:
+
+- **Verfügbarkeit 44,23 %** (Uptime 52 s, Downtime 65 s)
+- 16 Heartbeats, davon 11 healthy und 5 unhealthy mit `reason: ENOTFOUND`, weil der gestoppte DB-Container im Compose-Netz nicht mehr aufgelöst werden kann
+- **2 Lücken** (Kill und Stopp), **1 Neustart mit 2 Instanzen**
+- 6 Error-Events (5 Heartbeats und 1 `db.pool.error`)
+- 5xx-Quote 0 %, die 4 fehlgeschlagenen Probes auf `/readyz` sind getrennt ausgewiesen
+- Mit `--min-availability 99` gibt es `ALERT` und **Exit 2**
+
+Dazu gehören der [Bericht](evidence/logging/demo-outage-analyse.md), der [Alarm](evidence/logging/demo-outage-alert.txt) und das [Roh-Log](evidence/logging/demo-outage.log). Ruft man das Tool mit dem `--until` aus dem Alarm-Nachweis erneut auf, kommt derselbe Bericht heraus.
+
+### Was Feld 4 abdeckt und was offen bleibt
+
+| Abgedeckt | Restrisiko und nächster Schritt |
 |---|---|
-| Ausfälle bleiben unbemerkt → Health Checks + Heartbeat + Alarm-Exit-Code | Heartbeat misst *Selbstsicht* der App; ein Ausfall des Netzwerks davor wird nicht erkannt → externer Blackbox-Check (z.B. Uptime-Kuma) als nächster Schritt |
-| Angriffe/Missbrauch unsichtbar → `admin.login.failed`, `rate_limited`, `audit`, 4xx-Logs | Keine automatische Alarmierung bei Angriffsmustern; nächster Schritt: Logs an Loki/ELK + Alert-Regeln |
-| Fehleranalyse ohne Kontext → requestId-Korrelation, Fehlerklassen, Stacktrace im Log | – |
-| Datenschutzverstoß durch Logs → Redaction, keine Kundendaten in Events, IP/Benutzername nur zweckgebunden, Aufbewahrung durch Rotation begrenzt | Redaction greift nur auf bekannte Feldnamen; neue Felder müssen ergänzt werden. IPs werden ungekürzt gespeichert; vertippt sich ein Admin und gibt das Passwort ins Benutzerfeld ein, steht es in `admin.login.failed`. Keine automatische Löschfrist außerhalb der Rotation |
-| Manipulation von Logs | Logs liegen lokal und sind nicht signiert; zentrale, append-only Ablage wäre nächster Schritt |
-| Volllaufen der Platte durch Logs → `json-file`-Limits, logrotate für `LOG_FILE` | logrotate ist Host-Konfiguration (nicht im Repo erzwungen); `copytruncate` kann Zeilen verlieren, die zwischen Kopieren und Kürzen geschrieben werden |
+| Ausfälle bleiben nicht unbemerkt: Health Checks, Heartbeat, Alarm per Exit-Code | Der Heartbeat zeigt nur, wie die App sich selbst sieht. Fällt das Netz davor aus, merkt sie das nicht. Nächster Schritt wäre ein externer Blackbox-Check, z.B. Uptime-Kuma. |
+| Angriffe und Missbrauch werden sichtbar: `admin.login.failed`, `rate_limited`, `audit`, 4xx-Logs | Bei Angriffsmustern gibt es keinen automatischen Alarm. Nächster Schritt: Logs an Loki oder ELK schicken und Alarmregeln anlegen. |
+| Fehler lassen sich mit Kontext analysieren: requestId, Fehlerklassen, Stacktrace im Log | – |
+| Logs verletzen nicht den Datenschutz: Schwärzung, keine Kundendaten in Events, IP und Benutzername nur für einen klaren Zweck, Aufbewahrung durch Rotation begrenzt | Die Schwärzung greift nur bei bekannten Feldnamen, neue Felder müssen wir ergänzen. IPs speichern wir vollständig. Tippt ein Admin sein Passwort versehentlich ins Benutzerfeld, steht es in `admin.login.failed`. Außerhalb der Rotation gibt es keine automatische Löschfrist. |
+| Manipulation von Logs | Die Logs liegen lokal und sind nicht signiert. Nächster Schritt wäre eine zentrale Ablage, in die man nur anhängen kann. |
+| Die Platte läuft nicht durch Logs voll: Limits für `json-file`, logrotate für `LOG_FILE` | logrotate ist Konfiguration auf dem Host und wird vom Repo nicht erzwungen. Mit `copytruncate` können Zeilen verloren gehen, die genau zwischen Kopieren und Kürzen geschrieben werden. |
 
----
+## 5. Dynamisches Testing (Mindestmaß)
 
-## 5. Dynamisches Testing — Mindestmaß ✔ (Punkt 1)
+Punkt 1 ist erfüllt.
 
-| Kriterium | Umsetzung | Nachweis |
-|---|---|---|
-| 5.1 Automatisierte Anwendungstests | **275 Tests** (vitest + supertest). **244 Unit-Tests** ohne Datenbank – Services über eine aufzeichnende DB-Attrappe ([`tests/unit/fakeDb.ts`](../tests/unit/fakeDb.ts)): Preisberechnung, Transaktion/ROLLBACK, Row-Locks, Zustandsautomat, SQL-Aufbau ohne Injection, LIKE-Escaping, Bestandsgrenzen, Login/Session-Hashing, Eingabe-Schemas, CSRF/Cookie-Schutz, Fehlerbehandlung, Log-Schwärzung, Request-Log ohne Query, Health-Zustände inkl. Timeout, Log-Datei rotationsfest (`O_APPEND`), Log-Auswertung. **31 Integrationstests** gegen echte PostgreSQL (CI-Service-Container): Katalog, Bestellung, Überverkauf atomar, parallele Bestellungen, IDOR, Admin-Auth, Sortiment, Bestand, Storno-Rückbuchung. Läuft bei jedem PR und Push auf `dev`/`demo/**`. `npm run test:report` schreibt den Bericht (Testnamen, Commit, Zeitpunkt) auch bei roten Tests und endet dann mit Exit-Code ≠ 0. | [`tests/`](../tests/), [Testbericht](evidence/testing/testbericht.md) (lokal, Postgres 17), Actions → CI → *Anwendungstests (Postgres)* (JUnit-Artefakt + Job-Summary), z. B. [Lauf auf `dev` @ 2cdd21c](https://github.com/Eebebeebe/security-by-design/actions/runs/46167550641) (Stand vor den aktuellen Änderungen) |
-| Scheitern bei fehlerhafter Änderung | Änderung aus Branch `demo/broken-stock`: Bestand wird nicht mehr reduziert ⇒ gesamte Suite 4 Tests ❌ (2 in `shop.test.ts`, 1 in `admin.test.ts`, 1 Unit-Test; Exit-Code 1). Zusätzlich Mutationsprobe: 5 absichtlich eingebaute Sicherheitsfehler (CSRF-Origin-Check entfernt, LIKE-Escaping entfernt, Storno nach Lieferung erlaubt, Client-Preis statt DB-Preis, Session-Token im Klartext) werden jeweils von den Unit-Tests erkannt | [lokaler Nachweis](evidence/testing/positivtest-broken-stock-lokal.txt), [Mutationsprobe](evidence/testing/mutationsprobe-lokal.txt) <!-- TODO(user): demo/broken-stock pushen (npm run demo-branches) und Link zum roten CI-Lauf hier ergänzen --> |
+### 5.1 Automatisierte Anwendungstests
 
-Code-Abdeckung (optional, nicht im CI): `npm run test:coverage` (v8, nur `src/`) mit Mindestwerten in [`vitest.config.ts`](../vitest.config.ts) (Zeilen/Anweisungen 80 %, Funktionen 85 %, Branches 75 %; darunter Exit ≠ 0). Lokal mit Postgres am 2026-11-30: 85 % Zeilen, 79 % Branches. Nicht erfasst sind die CLI-Einstiegspunkte (`server.ts`, `tools/analyze-logs.ts`, `tools/healthcheck.ts`), die nur als eigener Prozess laufen (`healthcheck.test.ts`) bzw. deren Logik in getesteten Modulen liegt.
+Es gibt **275 Tests** mit vitest und supertest.
 
-DAST ist nicht umgesetzt (optional für das Mindestmaß), siehe §6.
+**244 Unit-Tests** laufen ohne Datenbank. Die Services bekommen dafür eine DB-Attrappe, die alle Aufrufe mitschreibt ([`tests/unit/fakeDb.ts`](../tests/unit/fakeDb.ts)). Getestet werden:
 
----
+- Preisberechnung, Transaktion und ROLLBACK, Row-Locks, Zustandsautomat
+- SQL-Aufbau ohne Injection, LIKE-Escaping, Grenzen beim Bestand
+- Hashing bei Login und Session, Eingabe-Schemas, Schutz für CSRF und Cookies
+- Fehlerbehandlung, Schwärzung im Log, Request-Log ohne Query
+- Health-Zustände inklusive Timeout, Logdatei übersteht Rotation (`O_APPEND`), Log-Auswertung
 
-## 6. Restrisiken & nächste Schritte
+**31 Integrationstests** laufen gegen eine echte PostgreSQL, in der CI als Service-Container: Katalog, Bestellung, Überverkauf atomar, parallele Bestellungen, IDOR, Admin-Anmeldung, Sortiment, Bestand und Rückbuchung bei Storno.
 
-Die Restrisiken der Vertiefungen stehen ausführlich in den Tabellen unter §2 und §4. Hier die wichtigsten über alle Felder:
+Die Tests laufen bei jedem PR und jedem Push auf `dev` und `demo/**`. `npm run test:report` schreibt einen Bericht mit Testnamen, Commit und Zeitpunkt, auch wenn Tests rot sind, und endet dann mit einem Exit-Code ungleich 0.
+
+Nachweise: [`tests/`](../tests/), [Testbericht](evidence/testing/testbericht.md) (lokal, Postgres 17), unter Actions → CI → *Anwendungstests (Postgres)* mit JUnit-Artefakt und Job-Zusammenfassung, z.B. [Lauf auf `dev` @ 2cdd21c](https://github.com/Eebebeebe/security-by-design/actions/runs/46167550641) (Stand vor den aktuellen Änderungen).
+
+**Die Tests scheitern bei einer fehlerhaften Änderung.** Im Branch `demo/broken-stock` wird der Bestand nicht mehr reduziert. Die gesamte Suite meldet dann 4 rote Tests ❌: 2 in `shop.test.ts`, 1 in `admin.test.ts` und 1 Unit-Test, mit Exit-Code 1. Zusätzlich haben wir eine Mutationsprobe gemacht. 5 absichtlich eingebaute Sicherheitsfehler werden jeweils von den Unit-Tests erkannt:
+
+- Origin-Check gegen CSRF entfernt
+- LIKE-Escaping entfernt
+- Storno nach der Lieferung erlaubt
+- Preis vom Client statt aus der DB
+- Session-Token im Klartext gespeichert
+
+Nachweise: [lokaler Nachweis](evidence/testing/positivtest-broken-stock-lokal.txt), [Mutationsprobe](evidence/testing/mutationsprobe-lokal.txt) <!-- TODO(user): demo/broken-stock pushen (npm run demo-branches) und Link zum roten CI-Lauf hier ergänzen -->
+
+**Code-Abdeckung.** Optional und nicht in der CI: `npm run test:coverage` (v8, nur `src/`) mit Mindestwerten in [`vitest.config.ts`](../vitest.config.ts): Zeilen und Anweisungen 80 %, Funktionen 85 %, Branches 75 %. Darunter endet der Lauf mit einem Exit-Code ungleich 0. Lokal mit Postgres am 2026-11-30 erreichten wir 85 % der Zeilen und 79 % der Branches. Nicht erfasst sind die Einstiegspunkte der Kommandozeile (`server.ts`, `tools/analyze-logs.ts`, `tools/healthcheck.ts`). Sie laufen nur als eigener Prozess (`healthcheck.test.ts`), oder ihre Logik liegt in Modulen, die getestet sind.
+
+DAST haben wir nicht umgesetzt, für das Mindestmaß ist es optional (siehe §6).
+
+## 6. Restrisiken und nächste Schritte
+
+Die Restrisiken der beiden Vertiefungen stehen ausführlich in den Tabellen unter §2 und §4. Hier die wichtigsten aus allen Feldern:
 
 | Bereich | Restrisiko | Nächster Schritt |
 |---|---|---|
-| Betrieb / TLS | TLS-Proxy ist nicht Teil des Repos. Ohne HTTPS oder mit falschem `TRUST_PROXY` greifen Secure-Cookie, HSTS und das Rate-Limit pro IP nicht wie vorgesehen | Proxy (z.B. Caddy) mit Konfiguration ins Compose aufnehmen |
-| Fachlogik: Bestell-Automatisierung | Keine Bezahlung, kein Captcha, für `POST /api/orders` nur das globale Limit (300/min pro IP). Ein Skript kann je Bestellung bis 20 × 20 Stück reservieren und so den Bestand leerkaufen; zurück kommt der Bestand nur per Admin-Storno | eigenes Limit für Bestellungen, Mengenobergrenze pro Zeitraum, Reservierung erst nach Bestätigung/Bezahlung |
-| Admin-Konto | Ein geändertes `ADMIN_PASSWORD` wirkt bei bestehendem Admin nicht (`ensureAdmin`: `ON CONFLICT DO NOTHING`) und wird nicht geloggt – eine vermeintliche Rotation bleibt still wirkungslos (Vorgehen: README *Troubleshooting*). Nur ein Admin-Konto, kein 2FA | Warn-Event beim Start, wenn das Passwort abweicht; Passwortwechsel im Admin-Panel; 2FA |
-| Datenschutz | Admin-Lesezugriffe auf Kundendaten ([F9](datenfluss.md#schutzbedürftige-datenflüsse)) erzeugen kein `audit`-Event (nur `http.request`); Kundendaten bleiben ohne Löschfrist in der DB | `audit`-Event für Lesezugriffe; Löschjob nach Lieferung + Frist |
-| 1 Building | GHCR-Package privat (s. §1). Smoke-Test und Push nutzen zwei Builds aus demselben Cache (sehr wahrscheinlich, aber nicht nachweislich bytegleich); scheitert der Trivy-Scan, bleibt ein `sha-…`-Image ohne Versions-Tag in GHCR. Images sind nicht signiert | nach dem Smoke-Test genau dieses Image pushen; Aufräumen ungescannter `sha-…`-Tags; Signatur mit cosign |
-| 2 SAST-Lücken | Bekannte False-Negative-Klassen: Semgrep-Taint nur innerhalb einer Funktion und nur `query()` als Senke; XSS-Regeln übersehen Umwege (`Object.assign`, `setAttribute('href', …)`, berechnete Property-Namen); Logikfehler (IDOR, Preis-, Bestandslogik, Race Conditions) findet kein SAST – nur die Tests. CodeQL läuft nur, solange das Repo öffentlich ist, und blockiert noch nicht | weitere eigene Regeln mit Regeltests; Ruleset-Regel `code_scanning` auf `main`; DAST (unten) |
-| 2/3 Datenfeeds | Semgrep-Registry-Regeln (`p/javascript` usw.) werden bei jedem Lauf frisch geladen (nur das Image ist gepinnt), Trivy lädt seine Schwachstellen-DB, `npm audit` fragt die Advisory-DB ab. Gleicher Code kann daher ohne Änderung rot werden oder einen Fund erst später zeigen; Zero-Days und Lücken ohne Advisory bleiben unerkannt | bewusst so (aktuelle Daten); der wöchentliche Scan fängt neue CVEs. Für Reproduzierbarkeit Regel-Snapshot ins Repo, Wechsel per PR |
-| 2 Secrets | gitleaks scannt alle Branches: ein Secret auf irgendeinem Branch macht alle Läufe rot, bis der Branch gelöscht oder der Fund in `.gitleaksignore` begründet ist; ein gepushtes Secret muss rotiert werden | Push Protection in den GitHub-Einstellungen; Secret-Store |
-| 3 Supply Chain | Workflow-Images (Postgres-Service, Semgrep, gitleaks, BuildKit) und ignorierte Major-Updates werden von Hand gepflegt, ohne automatische Meldung. Der Weekly-Scan prüft nur das neueste Release (Digest aus der editierbaren Release-Notiz), pausiert nach 60 Tagen ohne Repo-Aktivität und meldet Fehler nur per Mail | Renovate o. Ä. für Workflow-Images; Alarm als Issue |
-| 4 Betrieb | Selbstsicht per Heartbeat, kein externer Blackbox-Check, keine zentrale, manipulationssichere Log-Ablage, keine Alarmregeln für Angriffsmuster (s. §4). `/readyz` zeigt anonym `uptimeSec` und den Migrationsstand; der Timeout bricht eine laufende Query nicht ab (begrenzt durch `statement_timeout` 10 s); `healthcheck.sh` wertet JSON per Textvergleich aus, nicht mit einem Parser | Uptime-Kuma o. Ä.; Loki/ELK mit Alert-Regeln; `/readyz`-Details nur intern |
-| 5 Testing | Kein DAST: Header, Container- und Proxy-Konfiguration der laufenden App prüfen nur die eigenen Tests. Coverage-Mindestwerte nicht im CI erzwungen; `healthcheck.ps1` nicht automatisiert getestet | OWASP ZAP API-Scan gegen die per Compose gestartete App (`workflow_dispatch`, Bericht als Artefakt); Coverage-Job im CI |
-| Prozess | Die Gates blockieren einen Merge auf `main` erst, wenn das Ruleset sie als Pflicht-Checks verlangt (die Veröffentlichung blockieren sie schon: `release.yml` setzt `ci` + `security` voraus) <!-- TODO(user): Ruleset main-block mit Pflicht-Checks konfigurieren (README CI/CD), dann diese Zeile anpassen --> | Pflicht-Checks im Ruleset `main-block` |
+| Betrieb und TLS | Der TLS-Proxy ist nicht Teil des Repos. Ohne HTTPS oder mit falschem `TRUST_PROXY` wirken Secure-Cookie, HSTS und das Rate-Limit pro IP nicht wie gedacht. | Einen Proxy (z.B. Caddy) mit Konfiguration in Compose aufnehmen |
+| Fachlogik: automatisierte Bestellungen | Es gibt keine Bezahlung und kein Captcha. Für `POST /api/orders` gilt nur das globale Limit von 300 pro Minute und IP. Ein Skript kann pro Bestellung bis zu 20 × 20 Stück reservieren und so den Bestand leerkaufen. Zurück kommt der Bestand nur, wenn der Admin storniert. | Eigenes Limit für Bestellungen, Höchstmenge pro Zeitraum, Bestand erst nach Bestätigung oder Bezahlung reservieren |
+| Admin-Konto | Gibt es den Admin schon, wirkt ein geändertes `ADMIN_PASSWORD` nicht (`ensureAdmin` nutzt `ON CONFLICT DO NOTHING`), und es wird auch nicht geloggt. Ein vermeintlicher Passwortwechsel bleibt also still wirkungslos (Vorgehen: README *Troubleshooting*). Es gibt nur ein Admin-Konto und kein 2FA. | Warn-Event beim Start, wenn das Passwort abweicht, Passwortwechsel im Admin-Bereich, 2FA |
+| Datenschutz | Wenn der Admin Kundendaten liest ([F9](datenfluss.md#schutzbedürftige-datenflüsse)), entsteht kein `audit`-Event, nur `http.request`. Kundendaten bleiben ohne Löschfrist in der DB. | `audit`-Event für Lesezugriffe, Löschjob nach der Lieferung plus Frist |
+| 1 Building | Das GHCR-Package ist privat (siehe §1). Smoke-Test und Push nutzen zwei Builds aus demselben Cache. Die sind sehr wahrscheinlich, aber nicht nachweislich bytegleich. Scheitert der Trivy-Scan, bleibt ein `sha-…`-Image ohne Versions-Tag in GHCR liegen. Die Images sind nicht signiert. | Nach dem Smoke-Test genau dieses Image pushen, ungescannte `sha-…`-Tags aufräumen, mit cosign signieren |
+| 2 Lücken der SAST | Bekannte Klassen von Fehlern, die durchrutschen: Die Taint-Regel von Semgrep arbeitet nur innerhalb einer Funktion und kennt nur `query()` als Senke. Die XSS-Regeln übersehen Umwege (`Object.assign`, `setAttribute('href', …)`, berechnete Property-Namen). Logikfehler wie IDOR, falsche Preis- oder Bestandslogik und Race Conditions findet keine SAST, nur die Tests. CodeQL läuft nur, solange das Repo öffentlich ist, und blockiert noch nicht. | Weitere eigene Regeln mit Regeltests, Ruleset-Regel `code_scanning` auf `main`, DAST (siehe unten) |
+| 2/3 Datenquellen der Tools | Die Registry-Regeln von Semgrep (`p/javascript` usw.) werden bei jedem Lauf frisch geladen, gepinnt ist nur das Image. Trivy lädt seine Schwachstellen-Datenbank, `npm audit` fragt die Advisory-Datenbank ab. Derselbe Code kann deshalb ohne Änderung plötzlich rot werden oder einen Fund erst später zeigen. Zero-Days und Lücken ohne Advisory bleiben unerkannt. | Das ist Absicht, so sind die Daten aktuell, und der wöchentliche Scan fängt neue CVEs ab. Für reproduzierbare Läufe könnte man einen Schnappschuss der Regeln ins Repo legen und Wechsel per PR machen. |
+| 2 Secrets | gitleaks scannt alle Branches. Ein Secret auf irgendeinem Branch macht alle Läufe rot, bis der Branch gelöscht oder der Fund in `.gitleaksignore` begründet ist. Ein gepushtes Secret muss ausgetauscht werden. | Push Protection in den GitHub-Einstellungen, Secret-Store |
+| 3 Supply Chain | Die Images in den Workflows (Postgres-Service, Semgrep, gitleaks, BuildKit) und die ignorierten Major-Updates pflegen wir von Hand, ohne automatischen Hinweis. Der wöchentliche Scan prüft nur das neueste Release (Digest aus der Release-Notiz, die man bearbeiten kann). Er pausiert nach 60 Tagen ohne Aktivität im Repo und meldet Fehler nur per Mail. | Renovate o. Ä. für die Images in den Workflows, Alarm als Issue |
+| 4 Betrieb | Der Heartbeat zeigt nur die Selbstsicht. Es gibt keinen externen Blackbox-Check, keine zentrale und manipulationssichere Log-Ablage und keine Alarmregeln für Angriffsmuster (siehe §4). `/readyz` zeigt ohne Anmeldung `uptimeSec` und den Migrationsstand. Der Timeout bricht eine laufende Query nicht ab, die Grenze setzt `statement_timeout` mit 10 Sekunden. `healthcheck.sh` wertet JSON per Textvergleich aus, nicht mit einem Parser. | Uptime-Kuma o. Ä., Loki oder ELK mit Alarmregeln, Details von `/readyz` nur intern |
+| 5 Testing | Kein DAST: Header, Container- und Proxy-Konfiguration der laufenden App prüfen nur unsere eigenen Tests. Die Mindestwerte für die Abdeckung erzwingt die CI nicht. `healthcheck.ps1` wird nicht automatisch getestet. | API-Scan mit OWASP ZAP gegen die per Compose gestartete App (`workflow_dispatch`, Bericht als Artefakt), Job für die Abdeckung in der CI |
+| Prozess | Die Prüfungen blockieren einen Merge auf `main` erst, wenn das Ruleset sie als Pflicht-Checks verlangt. Die Veröffentlichung blockieren sie schon jetzt, weil `release.yml` `ci` und `security` voraussetzt. <!-- TODO(user): Ruleset main-block mit Pflicht-Checks konfigurieren (README CI/CD), dann diese Zeile anpassen --> | Pflicht-Checks im Ruleset `main-block` |
