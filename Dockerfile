@@ -4,7 +4,7 @@
 # Tag muss zu .nvmrc passen – erzwungen durch scripts/check-pins.sh (CI).
 
 # ---------- Build-Stage: kompiliert TypeScript, enthält Dev-Abhängigkeiten ----------
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+FROM node:24.24.0-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # npm ci: installiert exakt den Lockfile-Stand inkl. Integritäts-Hashes; --ignore-scripts: keine install-Hooks fremder Pakete
@@ -14,7 +14,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev --ignore-scripts
 
 # ---------- Runtime-Stage: nur was zur Laufzeit nötig ist ----------
-FROM node:24.22.3-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
+FROM node:24.24.0-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS runtime
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="pizza-shop" \
       org.opencontainers.image.description="Pizza-Webshop (Security-by-Design-Demo)" \
